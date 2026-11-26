@@ -1,15 +1,31 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { SKILLS, describeLevel, describeRank, loadSkills, totalXp, type SkillXp } from "@/lib/profile"
+import { SKILLS, describeLevel, describeRank, displayedXp, loadGeneral, loadSkills, type SkillXp } from "@/lib/profile"
 
 export function Profile({ name }: { name: string }) {
   const pseudo = name.trim() || "Student"
   const [skills, setSkills] = useState<SkillXp>(() => loadSkills(pseudo))
+  const [general, setGeneral] = useState(() => loadGeneral(pseudo))
   useEffect(() => {
-    setSkills(loadSkills(pseudo))
+    const refresh = () => {
+      setSkills(loadSkills(pseudo))
+      setGeneral(loadGeneral(pseudo))
+    }
+    refresh()
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== "camilia-profile") return
+      refresh()
+    }
+    window.addEventListener("camilia-profile", refresh)
+    window.addEventListener("storage", onStorage)
+    return () => {
+      window.removeEventListener("camilia-profile", refresh)
+      window.removeEventListener("storage", onStorage)
+    }
   }, [pseudo])
-  const level = describeLevel(totalXp(skills))
+  const xp = displayedXp(skills, general)
+  const level = describeLevel(xp)
   const initial = pseudo.slice(0, 1).toUpperCase()
 
   return (
@@ -38,7 +54,7 @@ export function Profile({ name }: { name: string }) {
           <div className="relative mt-5">
             <div className="flex items-baseline justify-between text-[11px] tracking-wide text-[#e7d7b8]/75">
               <span>Experience</span>
-              <span>
+              <span data-profile-xp={xp}>
                 {level.into} / {level.need} XP
               </span>
             </div>

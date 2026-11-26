@@ -18,6 +18,8 @@ import {
   praiseLine,
   praiseSpot,
   sniffBeats,
+  nextWritingStep,
+  SESSION_LINES,
   sniffProgress,
   takeWritingLine,
 } from "./obedience-course.ts"
@@ -166,6 +168,37 @@ test("the next line is a remaining phrase, then the list is reshuffled", () => {
   assert.deepEqual(takeWritingLine(1, []), { index: 0, pending: [] })
   assert.deepEqual(takeWritingLine(1, []), { index: 0, pending: [] })
   assert.deepEqual(takeWritingLine(0, [1]), { index: 0, pending: [] })
+})
+
+test("eight correct lines end the sitting, after phrases repeat", () => {
+  assert.equal(SESSION_LINES, 8)
+  let pending: number[] = []
+  const drawn: number[] = []
+  for (let step = 0; step < SESSION_LINES - 1; step += 1) {
+    const next = nextWritingStep(step, 3, pending, () => 0.5)
+    assert.equal(next.done, false)
+    assert.equal(next.successes, step + 1)
+    assert.notEqual(next.index, null)
+    drawn.push(next.index ?? -1)
+    pending = next.pending
+  }
+  assert.deepEqual(new Set(drawn.slice(0, 3)), new Set([0, 1, 2]))
+  assert.equal(drawn[3], drawn[0])
+  assert.equal(drawn[4], drawn[1])
+  const last = nextWritingStep(SESSION_LINES - 1, 3, pending, () => 0.5)
+  assert.deepEqual(last, { done: true, successes: SESSION_LINES, index: null, pending })
+  assert.equal(nextWritingStep(SESSION_LINES, 3, pending, () => 0.5).done, true)
+
+  let wide: number[] = []
+  const seen = new Set<number>()
+  for (let step = 0; step < SESSION_LINES - 1; step += 1) {
+    const next = nextWritingStep(step, 10, wide, () => 0)
+    assert.equal(next.done, false)
+    seen.add(next.index ?? -1)
+    wide = next.pending
+  }
+  assert.equal(seen.size, SESSION_LINES - 1)
+  assert.equal(nextWritingStep(SESSION_LINES - 1, 10, wide, () => 0).index, null)
 })
 
 test("edit course stays with the creator", () => {

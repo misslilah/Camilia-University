@@ -12,6 +12,7 @@ import {
   verifyAccess,
   type AuthSession,
 } from "@/lib/supabase"
+import { sanitizeTodos } from "@/lib/notes"
 import { properName } from "@/lib/student-name"
 
 const COOKIE = "camilia_academy"
@@ -190,12 +191,17 @@ function characterOf(value: unknown) {
 
 async function storedProgress(userId: string) {
   const file = await downloadObject(progressPath(userId), null)
-  if (!file) return { character: null, introduced: false, obedience: false }
+  if (!file) return { character: null, introduced: false, obedience: false, todos: [] as ReturnType<typeof sanitizeTodos> }
   try {
-    const parsed = JSON.parse(file.bytes.toString("utf8")) as { character?: unknown; introduced?: unknown; obedience?: unknown }
-    return { character: characterOf(parsed.character), introduced: parsed.introduced === true, obedience: parsed.obedience === true }
+    const parsed = JSON.parse(file.bytes.toString("utf8")) as { character?: unknown; introduced?: unknown; obedience?: unknown; todos?: unknown }
+    return {
+      character: characterOf(parsed.character),
+      introduced: parsed.introduced === true,
+      obedience: parsed.obedience === true,
+      todos: sanitizeTodos(parsed.todos),
+    }
   } catch {
-    return { character: null, introduced: false, obedience: false }
+    return { character: null, introduced: false, obedience: false, todos: [] as ReturnType<typeof sanitizeTodos> }
   }
 }
 
@@ -203,24 +209,26 @@ export async function readProgress(request: NextRequest) {
   const session = await current(request)
   if (!session) return NextResponse.json({ error: "Sign in to open your student record." }, { status: 401 })
   const saved = await storedProgress(session.userId)
-  return NextResponse.json({ character: saved.character, introduced: saved.introduced, obedience: saved.obedience })
+  return NextResponse.json({ character: saved.character, introduced: saved.introduced, obedience: saved.obedience, todos: saved.todos })
 }
 
 export async function writeProgress(request: NextRequest) {
   if (refused(request)) return NextResponse.json({ error: "The request was refused." }, { status: 403 })
   const session = await current(request)
   if (!session) return NextResponse.json({ error: "Sign in to keep your progress." }, { status: 401 })
-  const body = (await request.json().catch(() => null)) as { character?: unknown; introduced?: unknown; obedience?: unknown } | null
+  const body = (await request.json().catch(() => null)) as { character?: unknown; introduced?: unknown; obedience?: unknown; todos?: unknown } | null
   const existing = await storedProgress(session.userId)
   const sentCharacter = body !== null && typeof body === "object" && "character" in body
   const character = sentCharacter ? characterOf(body?.character) : existing.character
   if (sentCharacter && !character) return NextResponse.json({ error: "That student record could not be saved." }, { status: 400 })
+  const sentTodos = body !== null && typeof body === "object" && Array.isArray(body.todos)
+  const todos = sentTodos ? sanitizeTodos(body.todos) : existing.todos
   const introduced = body?.introduced === true || existing.introduced
   const obedience = body?.obedience === true || existing.obedience
-  if (!character && !introduced && !obedience) return NextResponse.json({ error: "That student record could not be saved." }, { status: 400 })
+  if (!character && !introduced && !obedience && !sentTodos) return NextResponse.json({ error: "That student record could not be saved." }, { status: 400 })
   const saved = await uploadObject(
     progressPath(session.userId),
-    Buffer.from(JSON.stringify({ character, introduced, obedience })),
+    Buffer.from(JSON.stringify({ character, introduced, obedience, todos })),
     "application/json",
   )
   if (!saved) return NextResponse.json({ error: "Your progress could not be saved." }, { status: 503 })

@@ -26,6 +26,7 @@ import { DesktopCourses } from "@/components/experience/DesktopCourses"
 import { Browser } from "@/components/experience/browser/Browser"
 import { Patreon, PatreonMark } from "@/components/experience/Patreon"
 import { Mail as Mailbox } from "@/components/experience/Mail"
+import { Notes } from "@/components/experience/Notes"
 import { Profile } from "@/components/experience/Profile"
 import { reloadLibrary, useLibrary, usePatreonAdmin } from "@/lib/patreon"
 import { loadNotices, noticeUpdate, saveNotices, type NoticePost } from "@/lib/patreon-notices"
@@ -55,7 +56,7 @@ const APPS: { id: AppId; name: string; icon: AppIcon; tint: string }[] = [
 const app = (id: AppId) => APPS.find((item) => item.id === id) ?? APPS[0]
 
 function isWorkspace(id: AppId) {
-  return id === "browser" || id === "patreon" || id === "admin" || id === "profile" || id === "mail" || id === "courses"
+  return id === "browser" || id === "patreon" || id === "admin" || id === "profile" || id === "mail" || id === "courses" || id === "notes"
 }
 
 const TASKBAR = 48
@@ -230,7 +231,7 @@ function Desktop({
       const { w, h } = size()
       const n = list.length
       if (isWorkspace(id)) {
-        const preferred = id === "browser" ? { w: 980, h: 660 } : id === "profile" ? { w: 460, h: 700 } : id === "mail" ? { w: 860, h: 560 } : id === "courses" ? { w: 920, h: 680 } : { w: 760, h: 620 }
+        const preferred = id === "browser" ? { w: 980, h: 660 } : id === "profile" ? { w: 460, h: 700 } : id === "mail" ? { w: 860, h: 560 } : id === "courses" ? { w: 920, h: 680 } : id === "notes" ? { w: 480, h: 640 } : { w: 760, h: 620 }
         const width = Math.min(preferred.w, w - 40)
         const height = Math.min(preferred.h, h - 32)
         const x = Math.max(12, (w - width) / 2 + n * 18)
@@ -664,6 +665,8 @@ function AppWindow({
             <Mailbox name={name} />
           ) : win.app === "courses" ? (
             <DesktopCourses name={name} />
+          ) : win.app === "notes" ? (
+            <Notes name={name} />
           ) : (
             <Patreon />
           )}

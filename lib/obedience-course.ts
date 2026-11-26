@@ -175,6 +175,8 @@ function shuffledIndexes(length: number, random: () => number) {
   return order
 }
 
+export const SESSION_LINES = 8
+
 // Draw the next line from the phrases still unused in this pass. An empty
 // bag reshuffles the creator's list. One phrase is drawn again.
 export function takeWritingLine(length: number, pending: readonly number[], random: () => number = Math.random) {
@@ -184,6 +186,17 @@ export function takeWritingLine(length: number, pending: readonly number[], rand
   const picked = bag.shift()
   const index = typeof picked === "number" && picked >= 0 && picked < count ? picked : 0
   return { index, pending: bag }
+}
+
+// Count one correct line. Phrases keep being drawn without replacement, and
+// the bag reshuffles when it runs out, but the sitting ends on the eighth success.
+export function nextWritingStep(completed: number, length: number, pending: readonly number[], random: () => number = Math.random) {
+  const successes = (Number.isInteger(completed) && completed > 0 ? completed : 0) + 1
+  if (successes >= SESSION_LINES) {
+    return { done: true, successes: SESSION_LINES, index: null as number | null, pending: [...pending] }
+  }
+  const next = takeWritingLine(length, pending, random)
+  return { done: false, successes, index: next.index, pending: next.pending }
 }
 
 // About one correct line in four. The first three successes stay quiet.

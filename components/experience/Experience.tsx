@@ -17,6 +17,7 @@ import { Tour, arrivalBeat } from "@/components/experience/Tour"
 import { Seating } from "@/components/experience/Seating"
 import { WardrobePanel } from "@/components/experience/WardrobePanel"
 import { baseCharacter, loadCharacter, saveCharacter, type Character, type Sex } from "@/lib/avatar"
+import { ensureVisitTask, hydrateTodos } from "@/lib/notes"
 import { properName } from "@/lib/student-name"
 import { setCursor } from "@/lib/cursor"
 import { FADE_ID } from "@/lib/fade"
@@ -228,6 +229,19 @@ export default function Experience() {
       cancel = true
     }
   }, [])
+
+  useEffect(() => {
+    const who = student?.name?.trim() ?? ""
+    if (!who) return
+    let cancel = false
+    ensureVisitTask(who)
+    void hydrateTodos(who).then(() => {
+      if (!cancel) ensureVisitTask(who)
+    })
+    return () => {
+      cancel = true
+    }
+  }, [student?.name])
 
   const roomReached = useCallback(() => {
     lookRef.current = { yaw: 0, pitch: 0 }

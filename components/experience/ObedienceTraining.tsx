@@ -6,8 +6,10 @@ import { CourseChrome, CourseStatus, courseButton } from "@/components/experienc
 import { usePlayableCourse } from "@/components/experience/use-playable-course"
 import type { PlayableCourse } from "@/lib/course-client"
 import { loadBottle, subscribeBottle } from "@/lib/nightstand"
+import { completeSessionTask, createTodoId } from "@/lib/notes"
 import { handTyped, letterMarks, lineReady } from "@/lib/obedience"
-import { PRAISE_MS, praiseClip, praiseLine, praiseSpot, sniffBeats, sniffProgress, takeWritingLine, type SniffPhase } from "@/lib/obedience-course"
+import { PRAISE_MS, SESSION_LINES, nextWritingStep, praiseClip, praiseLine, praiseSpot, sniffBeats, sniffProgress, takeWritingLine, type SniffPhase } from "@/lib/obedience-course"
+import { grantGeneralXp } from "@/lib/profile"
 import { sound } from "@/lib/sound"
 
 function subscribeReduced(listener: () => void) {
@@ -133,9 +135,7 @@ function Session({ name, playable, onBack }: { name: string; playable: PlayableC
             <p className="text-[10px] tracking-[0.32em] text-[#8a6238] uppercase">Course</p>
             <h2 className="mt-2 font-serif text-4xl">Obedience Training</h2>
             <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-[#4a3424]">Stay with the lesson. Then write each line exactly.</p>
-            <p className="mt-2 text-sm text-[#8a6238]">
-              {course.lines.length} {course.lines.length === 1 ? "line" : "lines"}
-            </p>
+            <p className="mt-2 text-sm text-[#8a6238]">{SESSION_LINES} lines. Each one must be exact.</p>
             {playable.note && <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-[#8a6238]">{playable.note}</p>}
             {onDesk ? (
               <button
@@ -164,7 +164,7 @@ function Session({ name, playable, onBack }: { name: string; playable: PlayableC
     return <Cinema phase={phase} seconds={seconds} progress={progress} reduced={reduced} onBack={onBack} />
   }
 
-  return <WriterScreen playable={playable} dizzy={phase === "dizzy"} onBack={onBack} />
+  return <WriterScreen name={name} playable={playable} dizzy={phase === "dizzy"} onBack={onBack} />
 }
 
 function Cinema({
@@ -252,20 +252,23 @@ type PraiseFloat = {
   driftY: number
 }
 
-function WriterScreen({ playable, dizzy, onBack }: { playable: PlayableCourse; dizzy: boolean; onBack: () => void }) {
+function WriterScreen({ name, playable, dizzy, onBack }: { name: string; playable: PlayableCourse; dizzy: boolean; onBack: () => void }) {
   const reduced = useReducedMotion()
+  const who = name.trim() || "Student"
   const course = playable.course
   const [pass, setPass] = useState(() => takeWritingLine(course.lines.length, []))
   const [round, setRound] = useState(0)
   const [completed, setCompleted] = useState(0)
+  const [finished, setFinished] = useState(false)
   const [praise, setPraise] = useState<PraiseFloat[]>([])
   const [shimmer, setShimmer] = useState(0)
   const [hold, setHold] = useState(false)
   const holdTimer = useRef(0)
   const praiseTimers = useRef<number[]>([])
   const praiseSerial = useRef(0)
+  const settled = useRef(false)
+  const receipt = useRef(createTodoId())
   const line = course.lines[pass.index] ?? course.lines[0]
-  const place = Math.max(1, course.lines.length - pass.pending.length)
   const praiseUrls = course.praise.flatMap((clip) => {
     const url = playable.audio[clip.id]
     return url ? [url] : []
@@ -281,7 +284,7 @@ function WriterScreen({ playable, dizzy, onBack }: { playable: PlayableCourse; d
   )
 
   useEffect(() => {
-    if (!trackUrl) return
+    if (finished || !trackUrl) return
     const bed = new Audio(trackUrl)
     bed.loop = true
     bed.volume = 0.5
@@ -290,9 +293,11 @@ function WriterScreen({ playable, dizzy, onBack }: { playable: PlayableCourse; d
       bed.pause()
       bed.src = ""
     }
-  }, [trackUrl])
+  }, [finished, trackUrl])
 
   function accept() {
+    if (settled.current) return
+    const step = nextWritingStep(completed, course.lines.length, pass.pending)
     sound.bell()
     setShimmer((value) => value + 1)
     const cue = praiseClip(completed, praiseUrls.length)
@@ -312,9 +317,39 @@ function WriterScreen({ playable, dizzy, onBack }: { playable: PlayableCourse; d
       praiseTimers.current = praiseTimers.current.filter((item) => item !== timer)
     }, PRAISE_MS)
     praiseTimers.current.push(timer)
-    setCompleted((value) => value + 1)
+    if (step.done) {
+      settled.current = true
+      setCompleted(step.successes)
+      setFinished(true)
+      completeSessionTask(who)
+      grantGeneralXp(who, receipt.current)
+      return
+    }
+    setCompleted(step.successes)
     setRound((value) => value + 1)
-    setPass((current) => takeWritingLine(course.lines.length, current.pending))
+    setPass({ index: step.index ?? 0, pending: step.pending })
+  }
+
+  if (finished) {
+    return (
+      <>
+        <PagePraise items={praise} reduced={reduced} />
+        <CourseChrome title="Obedience Training" onBack={onBack}>
+          <div className="grid h-full place-items-center px-6 py-8 text-center" data-obedience-training="finished">
+            <div>
+              <p className="text-[10px] tracking-[0.32em] text-[#8a6238] uppercase">Course</p>
+              <h2 className="mt-2 font-serif text-4xl">The lines are done.</h2>
+              <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-[#4a3424]">
+                Eight lines, written exactly. This sitting of Obedience Training is finished.
+              </p>
+              <button type="button" className={`${courseButton()} mt-6`} onClick={onBack}>
+                Back to courses
+              </button>
+            </div>
+          </div>
+        </CourseChrome>
+      </>
+    )
   }
 
   if (!line) {
@@ -342,7 +377,7 @@ function WriterScreen({ playable, dizzy, onBack }: { playable: PlayableCourse; d
           </button>
           <p className="truncate font-serif text-lg">Obedience Training</p>
           <span className="ml-auto text-[11px] text-[#8a6238]">
-            {place} / {course.lines.length}
+            {Math.min(SESSION_LINES, completed + 1)} / {SESSION_LINES}
           </span>
         </div>
         <div className="grid min-h-0 flex-1 place-items-center overflow-auto px-4 py-4 text-center">
