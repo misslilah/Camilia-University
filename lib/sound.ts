@@ -552,6 +552,43 @@ class HallSound {
     this.play([{ clip: "door-latch", at: 0, gain: 0.07, wet: 0.02, rate: 2.3, length: 0.2 }])
   }
 
+  toOffice(reduced: boolean) {
+    this.silence(this.writing)
+    this.silence(this.playing)
+    const hits: Hit[] = [
+      { clip: "door-latch", at: 0, gain: 0.34, pan: -0.4, wet: 0.12, rate: 1.02 },
+      { clip: "door-open-b", at: reduced ? 0.04 : 0.1, gain: 0.4, pan: -0.45, wet: 0.16, rate: reduced ? 1.16 : 0.97 },
+      { clip: "door-creak-a", at: reduced ? 0.08 : 0.32, gain: reduced ? 0.08 : 0.16, pan: -0.48, wet: 0.18, rate: 0.9 },
+    ]
+    if (!reduced) {
+      hits.push(
+        { clip: "step-wood-1", at: 0.62, gain: 0.26, pan: -0.22, wet: 0.18 },
+        { clip: "step-wood-3", at: 1.12, gain: 0.24, pan: -0.12, wet: 0.18 },
+        { clip: "step-carpet-2", at: 1.55, gain: 0.2, pan: -0.06, wet: 0.2 },
+      )
+    }
+    this.play(hits)
+  }
+
+  officeArrive(reduced: boolean) {
+    this.silence(this.playing)
+    const fade = reduced ? 0.08 : 0.2
+    this.play([
+      { clip: "step-wood-2", at: fade, gain: 0.28, pan: -0.06, wet: 0.08 },
+      { clip: "door-close", at: fade + (reduced ? 0.1 : 0.42), gain: 0.32, pan: 0, wet: 0.08 },
+    ])
+    this.roomLevel(ROOM_LEVEL * 0.45, 0.6)
+  }
+
+  fromOffice(reduced: boolean) {
+    this.silence(this.playing)
+    this.play([
+      { clip: "door-latch", at: 0, gain: 0.3, pan: -0.12, wet: 0.06, rate: 1.05 },
+      { clip: "door-open-b", at: 0.05, gain: 0.28, pan: -0.14, wet: 0.06, rate: reduced ? 1.14 : 1.02 },
+      { clip: "step-wood-4", at: reduced ? 0.12 : 0.34, gain: 0.24, pan: -0.04, wet: 0.06 },
+    ])
+  }
+
   hallReturn() {
     this.silence(this.playing)
     this.play([

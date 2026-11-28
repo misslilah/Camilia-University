@@ -10,6 +10,7 @@ import { Director, type LookOffset } from "@/components/experience/Director"
 import { ComputerDesktop, useNarrow } from "@/components/experience/ComputerDesktop"
 import { Courses } from "@/components/experience/Courses"
 import { Doors } from "@/components/experience/Doors"
+import { Office, OfficeDoor } from "@/components/experience/Office"
 import { Enrollment, type Student } from "@/components/experience/Enrollment"
 import { Hall, Lights, Motes } from "@/components/experience/Hall"
 import { Hud } from "@/components/experience/Hud"
@@ -27,6 +28,7 @@ import { subscribeStage, videoPlaying } from "@/lib/stage"
 import {
   CHAPTERS,
   OUTSIDE,
+  inOffice,
   inRoom,
   neighbor,
   seatById,
@@ -114,6 +116,7 @@ export default function Experience() {
   })
   const openRef = useRef(0)
   const roomDoorRef = useRef(0)
+  const officeDoorRef = useRef(0)
   const lookRef = useRef<LookOffset>({ yaw: 0, pitch: 0 })
   const dragRef = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null)
   const [saved] = useState(() => loadCharacter())
@@ -255,6 +258,30 @@ export default function Experience() {
     go("fromRoom")
   }, [go, phase, reduced])
 
+  const enterOffice = useCallback(() => {
+    if (phase !== "inside") return
+    sound.toOffice(reduced)
+    go("toOffice")
+  }, [go, phase, reduced])
+
+  const officeReached = useCallback(() => {
+    lookRef.current = { yaw: 0, pitch: 0 }
+    sound.officeArrive(reduced)
+    go("office")
+  }, [go, reduced])
+
+  const leaveOffice = useCallback(() => {
+    if (phase !== "office") return
+    sound.fromOffice(reduced)
+    go("fromOffice")
+  }, [go, phase, reduced])
+
+  const officeLeft = useCallback(() => {
+    lookRef.current = { yaw: 0, pitch: 0 }
+    sound.hallReturn()
+    go("inside")
+  }, [go])
+
   const openWardrobe = useCallback(() => {
     if (phase !== "room" || introduced === false) return
     setCursor("auto")
@@ -351,21 +378,30 @@ export default function Experience() {
         }
         return
       }
-      if (phase !== "room") return
+      if (phase !== "room" && phase !== "office") return
       const rect = event.currentTarget.getBoundingClientRect()
+      const yawLimit = phase === "office" ? 2.4 : 1.1
+      const pitchLimit = phase === "office" ? 0.42 : 0.3
       if (event.pointerType === "mouse") {
         const nx = (event.clientX - rect.left) / rect.width - 0.5
         const ny = (event.clientY - rect.top) / rect.height - 0.5
-        lookRef.current = { yaw: nx * 1.25, pitch: -ny * 0.42 }
+        if (phase === "office") {
+          lookRef.current = {
+            yaw: Math.max(-yawLimit, Math.min(yawLimit, nx * 4.6)),
+            pitch: Math.max(-pitchLimit, Math.min(pitchLimit, -ny * 0.7)),
+          }
+        } else {
+          lookRef.current = { yaw: nx * 1.25, pitch: -ny * 0.42 }
+        }
         return
       }
       const drag = dragRef.current
       if (!drag) return
-      const yaw = drag.yaw - ((event.clientX - drag.x) / rect.width) * 2.2
+      const yaw = drag.yaw - ((event.clientX - drag.x) / rect.width) * (phase === "office" ? 3.4 : 2.2)
       const pitch = drag.pitch + ((event.clientY - drag.y) / rect.height) * 0.8
       lookRef.current = {
-        yaw: Math.max(-1.1, Math.min(1.1, yaw)),
-        pitch: Math.max(-0.3, Math.min(0.3, pitch)),
+        yaw: Math.max(-yawLimit, Math.min(yawLimit, yaw)),
+        pitch: Math.max(-pitchLimit, Math.min(pitchLimit, pitch)),
       }
     },
     [phase],
@@ -478,16 +514,18 @@ export default function Experience() {
       }
       if (phase === "opening" && event.key === "Escape") skip()
       if (phase === "room" && event.key === "Escape") leaveRoom()
+      if (phase === "office" && event.key === "Escape") leaveOffice()
       if (phase === "wardrobe" && event.key === "Escape") closeWardrobe()
       if (phase === "wardrobe" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
         event.preventDefault()
         turnAvatar(event.key === "ArrowLeft" ? -0.4 : 0.4)
       }
-      if (phase === "room" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      if ((phase === "room" || phase === "office") && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
         event.preventDefault()
         const step = event.key === "ArrowLeft" ? -0.25 : 0.25
+        const limit = phase === "office" ? 2.4 : 1.1
         const current = lookRef.current
-        lookRef.current = { ...current, yaw: Math.max(-1.1, Math.min(1.1, current.yaw + step)) }
+        lookRef.current = { ...current, yaw: Math.max(-limit, Math.min(limit, current.yaw + step)) }
       }
       if (phase === "inside" && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
         event.preventDefault()
@@ -516,7 +554,7 @@ export default function Experience() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [beginEntry, chapterId, closeChapter, closeComputer, closeNightstand, closeWardrobe, focused, gate, introduced, leaveHall, leaveRoom, openChapter, phase, pickSeat, settled, skip, stand, turnAvatar])
+  }, [beginEntry, chapterId, closeChapter, closeComputer, closeNightstand, closeWardrobe, focused, gate, introduced, leaveHall, leaveOffice, leaveRoom, openChapter, phase, pickSeat, settled, skip, stand, turnAvatar])
 
   if (!webgl) return <FlatCampus />
 
@@ -529,7 +567,7 @@ export default function Experience() {
       className="relative h-full w-full touch-none bg-[#140f0c]"
       onPointerMove={look}
       onPointerDown={(event) => {
-        if (phase === "room" && event.pointerType !== "mouse") {
+        if ((phase === "room" || phase === "office") && event.pointerType !== "mouse") {
           dragRef.current = { x: event.clientX, y: event.clientY, ...lookRef.current }
         }
         if (phase === "wardrobe" && event.target instanceof HTMLCanvasElement) {
@@ -559,11 +597,12 @@ export default function Experience() {
         }}
       >
         <color attach="background" args={["#cbb89f"]} />
-        <Lights seated={phase === "sitting"} away={inRoom(phase)} openRef={openRef} />
+        <Lights seated={phase === "sitting"} away={inRoom(phase) || inOffice(phase)} openRef={openRef} />
         <group visible={phase !== "wardrobe" && phase !== "computer"}>
           <Hall />
           <Doors openRef={openRef} phase={phase} onOpen={() => beginEntry("hall")} />
           <RoomDoor phase={phase} amountRef={roomDoorRef} onOpen={() => beginEntry("room")} />
+          <OfficeDoor phase={phase} amountRef={officeDoorRef} onOpen={enterOffice} />
           <Seating phase={phase} activeId={activeId} onHover={setHovered} onPick={pickSeat} />
           <Motes />
           <Suspense fallback={null}>
@@ -590,6 +629,7 @@ export default function Experience() {
           onNightstand={openNightstand}
           onNightstandClose={closeNightstand}
         />
+        <Office phase={phase} onLeave={leaveOffice} />
         <Director
           phase={phase}
           phaseAt={phaseAt}
@@ -597,10 +637,13 @@ export default function Experience() {
           seat={seat}
           openRef={openRef}
           roomDoorRef={roomDoorRef}
+          officeDoorRef={officeDoorRef}
           lookRef={lookRef}
           onRoomReached={roomReached}
           onLeftRoom={roomLeft}
           onLeftHall={hallLeft}
+          onOfficeReached={officeReached}
+          onLeftOffice={officeLeft}
           onEntered={() => go("inside")}
           onSat={() => {
             setSettled(true)
@@ -649,6 +692,8 @@ export default function Experience() {
           if (academyReady) fetch("/api/academy/logout", { method: "POST" }).catch(() => {})
         }}
         onLeaveRoom={leaveRoom}
+        onOffice={enterOffice}
+        onLeaveOffice={leaveOffice}
         onCloseNightstand={closeNightstand}
         onLeaveHall={leaveHall}
         onSelect={openChapter}

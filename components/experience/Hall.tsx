@@ -20,6 +20,7 @@ import {
   FRONT_Z,
   HALL_TIERS,
   INNER_X,
+  OFFICE_DOOR,
   ROOM_DOOR,
   SILL_Y,
 } from "@/lib/scene"
@@ -66,16 +67,11 @@ export function Hall() {
         <meshStandardMaterial color="#6e2433" roughness={0.96} />
       </mesh>
 
-      {[-1, 1].map((side) => (
-        <mesh
-          key={side}
-          position={[side * (INNER_X + 0.12), CEILING_Y / 2, (FRONT_Z + BACK_Z) / 2]}
-          receiveShadow
-        >
-          <boxGeometry args={[0.24, CEILING_Y, span]} />
-          <meshStandardMaterial map={textures.plaster} roughness={0.94} />
-        </mesh>
-      ))}
+      <mesh position={[INNER_X + 0.12, CEILING_Y / 2, (FRONT_Z + BACK_Z) / 2]} receiveShadow>
+        <boxGeometry args={[0.24, CEILING_Y, span]} />
+        <meshStandardMaterial map={textures.plaster} roughness={0.94} />
+      </mesh>
+      <LeftWall />
 
       <mesh position={[0, CEILING_Y / 2, FRONT_Z - 0.12]} receiveShadow>
         <boxGeometry args={[INNER_X * 2 + 0.4, CEILING_Y, 0.24]} />
@@ -100,6 +96,31 @@ export function Hall() {
       <Podium />
       <Vestibule />
       <BoardFrame />
+    </group>
+  )
+}
+
+function LeftWall() {
+  const textures = useMemo(() => getTextures(), [])
+  const x = -(INNER_X + 0.12)
+  const z0 = OFFICE_DOOR.z - OFFICE_DOOR.width / 2
+  const z1 = OFFICE_DOOR.z + OFFICE_DOOR.width / 2
+  const top = OFFICE_DOOR.height
+  const lintel = CEILING_Y - top
+  return (
+    <group>
+      <mesh position={[x, CEILING_Y / 2, (FRONT_Z + z0) / 2]} receiveShadow>
+        <boxGeometry args={[0.24, CEILING_Y, z0 - FRONT_Z]} />
+        <meshStandardMaterial map={textures.plaster} roughness={0.94} />
+      </mesh>
+      <mesh position={[x, CEILING_Y / 2, (z1 + BACK_Z) / 2]} receiveShadow>
+        <boxGeometry args={[0.24, CEILING_Y, BACK_Z - z1]} />
+        <meshStandardMaterial map={textures.plaster} roughness={0.94} />
+      </mesh>
+      <mesh position={[x, top + lintel / 2, (z0 + z1) / 2]} receiveShadow>
+        <boxGeometry args={[0.24, lintel, z1 - z0]} />
+        <meshStandardMaterial map={textures.plaster} roughness={0.94} />
+      </mesh>
     </group>
   )
 }

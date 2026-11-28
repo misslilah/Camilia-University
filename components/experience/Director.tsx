@@ -12,6 +12,7 @@ import {
   CUPBOARD_WATCH,
   CUPBOARD_ZOOM,
   INSIDE,
+  OFFICE_APPROACH,
   OUTSIDE,
   ROOM_APPROACH,
   PANEL_BREAKPOINT,
@@ -26,7 +27,9 @@ import {
   enterDuration,
   fromRoomDuration,
   inRoom,
+  insideView,
   leaveDuration,
+  officeView,
   riseDuration,
   roomDoorDuration,
   sampleEnter,
@@ -40,7 +43,7 @@ import {
 
 export type LookOffset = { yaw: number; pitch: number }
 
-type Mode = "hold" | "enter" | "lerp" | "leaving" | "toRoom" | "room" | "cupboard" | "wardrobe" | "computer" | "fromRoom"
+type Mode = "hold" | "enter" | "lerp" | "leaving" | "toRoom" | "room" | "cupboard" | "wardrobe" | "computer" | "fromRoom" | "toOffice" | "office" | "fromOffice"
 
 const corner = new Vector3()
 const watchP = new Vector3(...CUPBOARD_WATCH.position)
@@ -57,12 +60,15 @@ export function Director({
   seat,
   openRef,
   roomDoorRef,
+  officeDoorRef,
   lookRef,
   onEntered,
   onSat,
   onRoomReached,
   onLeftRoom,
   onLeftHall,
+  onOfficeReached,
+  onLeftOffice,
 }: {
   phase: Phase
   phaseAt: number
@@ -70,12 +76,15 @@ export function Director({
   seat: Seat | null
   openRef: { current: number }
   roomDoorRef: { current: number }
+  officeDoorRef: { current: number }
   lookRef: { current: LookOffset }
   onEntered: () => void
   onSat: () => void
   onRoomReached: () => void
   onLeftRoom: () => void
   onLeftHall: () => void
+  onOfficeReached: () => void
+  onLeftOffice: () => void
 }) {
   const look = useRef(new Vector3(...OUTSIDE.look))
   const fromP = useRef(new Vector3())
@@ -102,11 +111,11 @@ export function Director({
     fade: 0,
     blend: 1,
   })
-  const callbacks = useRef({ onEntered, onSat, onRoomReached, onLeftRoom, onLeftHall })
+  const callbacks = useRef({ onEntered, onSat, onRoomReached, onLeftRoom, onLeftHall, onOfficeReached, onLeftOffice })
 
   useEffect(() => {
-    callbacks.current = { onEntered, onSat, onRoomReached, onLeftRoom, onLeftHall }
-  }, [onEntered, onSat, onRoomReached, onLeftRoom, onLeftHall])
+    callbacks.current = { onEntered, onSat, onRoomReached, onLeftRoom, onLeftHall, onOfficeReached, onLeftOffice }
+  }, [onEntered, onSat, onRoomReached, onLeftRoom, onLeftHall, onOfficeReached, onLeftOffice])
 
   useFrame((state, delta) => {
     const camera = state.camera as PerspectiveCamera
@@ -132,11 +141,21 @@ export function Director({
         toL.current.set(...seat.look)
         motion.toFov = narrow ? 64 : SIT_FOV
       } else if (phase === "inside") {
+        const view = insideView(narrow)
         motion.mode = "lerp"
-        motion.duration = riseDuration(reduced)
-        toP.current.set(...INSIDE.position)
-        toL.current.set(...INSIDE.look)
-        motion.toFov = INSIDE.fov
+        motion.duration = previous === "fromOffice" ? 0.01 : riseDuration(reduced)
+        toP.current.set(...view.position)
+        toL.current.set(...view.look)
+        motion.toFov = view.fov
+        if (previous === "fromOffice") {
+          motion.fade = 1
+          camera.position.copy(toP.current)
+          look.current.copy(toL.current)
+          fromP.current.copy(toP.current)
+          fromL.current.copy(toL.current)
+          camera.fov = view.fov
+          camera.updateProjectionMatrix()
+        }
       } else if (phase === "leaving") {
         motion.mode = "leaving"
         motion.duration = leaveDuration(reduced)
@@ -182,6 +201,28 @@ export function Director({
       } else if (phase === "fromRoom") {
         motion.mode = "fromRoom"
         motion.duration = fromRoomDuration(reduced)
+      } else if (phase === "toOffice") {
+        motion.mode = "toOffice"
+        motion.duration = toRoomDuration(reduced)
+        toP.current.set(...OFFICE_APPROACH.position)
+        toL.current.set(...OFFICE_APPROACH.look)
+        motion.toFov = narrow ? 62 : 42
+      } else if (phase === "office") {
+        const view = officeView(narrow)
+        motion.mode = "office"
+        roomBase.current.set(...view.look)
+        roomTurn.current = { yaw: 0, pitch: 0 }
+        motion.toFov = view.fov
+        motion.duration = wardrobeDuration(reduced)
+        motion.blend = 1
+        motion.fade = 1
+        camera.position.set(...view.position)
+        look.current.copy(roomBase.current)
+        camera.fov = view.fov
+        camera.updateProjectionMatrix()
+      } else if (phase === "fromOffice") {
+        motion.mode = "fromOffice"
+        motion.duration = fromRoomDuration(reduced)
       } else {
         motion.mode = "hold"
         motion.toFov = OUTSIDE.fov
@@ -207,6 +248,14 @@ export function Director({
       roomDoorRef.current = Math.max(0, roomDoorRef.current - delta * 1.4)
     }
 
+    if (phase === "toOffice") {
+      officeDoorRef.current = smootherstep(Math.min(1, elapsed / roomDoorDuration(reduced)))
+    } else if (phase === "office" || phase === "fromOffice") {
+      officeDoorRef.current = 1
+    } else {
+      officeDoorRef.current = Math.max(0, officeDoorRef.current - delta * 1.4)
+    }
+
     if (motion.mode === "enter") {
       const duration = enterDuration(reduced)
       const lead = reduced ? 0.08 : 0.36
@@ -217,8 +266,15 @@ export function Director({
         callbacks.current.onEntered()
       }
     } else if (motion.mode === "lerp") {
+      if (phase === "inside") {
+        const view = insideView(narrow)
+        toP.current.set(...view.position)
+        toL.current.set(...view.look)
+        motion.toFov = view.fov
+      }
       motion.elapsed += delta
       const t = Math.min(1, motion.elapsed / motion.duration)
+      if (motion.fade > 0) motion.fade = Math.max(0, motion.fade - delta / (reduced ? 0.25 : 0.7))
       const eased = t * t * (3 - 2 * t)
       camera.position.lerpVectors(fromP.current, toP.current, eased)
       look.current.lerpVectors(fromL.current, toL.current, eased)
@@ -346,6 +402,51 @@ export function Director({
       if (motion.elapsed >= motion.duration && !motion.notified) {
         motion.notified = true
         callbacks.current.onLeftRoom()
+      }
+    } else if (motion.mode === "toOffice") {
+      const lead = reduced ? 0.05 : 0.35
+      const t = Math.min(1, Math.max(0, (elapsed - lead) / Math.max(0.2, motion.duration - lead)))
+      const eased = smootherstep(t)
+      camera.position.lerpVectors(fromP.current, toP.current, eased)
+      if (!reduced) camera.position.y += Math.sin(eased * Math.PI) * 0.72
+      look.current.lerpVectors(fromL.current, toL.current, eased)
+      motion.fade = Math.min(1, Math.max(0, (elapsed - motion.duration * 0.62) / (motion.duration * 0.33)))
+      if (elapsed >= motion.duration && !motion.notified) {
+        motion.notified = true
+        callbacks.current.onOfficeReached()
+      }
+    } else if (motion.mode === "office") {
+      motion.fade = Math.max(0, motion.fade - delta / (reduced ? 0.25 : 0.7))
+      const goal = lookRef.current
+      const ease = 1 - Math.exp(-delta * 4)
+      roomTurn.current.yaw += (goal.yaw - roomTurn.current.yaw) * ease
+      roomTurn.current.pitch += (goal.pitch - roomTurn.current.pitch) * ease
+      const view = officeView(narrow)
+      motion.toFov = view.fov
+      const time = performance.now() / 1000
+      const bob = reduced ? 0 : 1
+      toP.current.set(
+        view.position[0] + Math.sin(time * 0.3) * 0.012 * bob,
+        view.position[1] + Math.sin(time * 0.45) * 0.008 * bob,
+        view.position[2],
+      )
+      const dx = roomBase.current.x - toP.current.x
+      const dz = roomBase.current.z - toP.current.z
+      const cos = Math.cos(roomTurn.current.yaw)
+      const sin = Math.sin(roomTurn.current.yaw)
+      toL.current.set(
+        toP.current.x + dx * cos - dz * sin,
+        roomBase.current.y + roomTurn.current.pitch * 2.4,
+        toP.current.z + dx * sin + dz * cos,
+      )
+      camera.position.copy(toP.current)
+      look.current.copy(toL.current)
+    } else if (motion.mode === "fromOffice") {
+      motion.elapsed += delta
+      motion.fade = Math.min(1, motion.elapsed / motion.duration)
+      if (motion.elapsed >= motion.duration && !motion.notified) {
+        motion.notified = true
+        callbacks.current.onLeftOffice()
       }
     } else {
       if (motion.fade > 0) motion.fade = Math.max(0, motion.fade - delta / (reduced ? 0.25 : 0.7))

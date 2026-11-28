@@ -12,6 +12,9 @@ export type Phase =
   | "wardrobe"
   | "computer"
   | "fromRoom"
+  | "toOffice"
+  | "office"
+  | "fromOffice"
 
 export type Chapter = {
   id: string
@@ -84,6 +87,10 @@ export const ROOM_VIEW = {
 
 export function inRoom(phase: Phase) {
   return phase === "room" || phase === "cupboard" || phase === "wardrobe" || phase === "computer" || phase === "fromRoom"
+}
+
+export function inOffice(phase: Phase) {
+  return phase === "office" || phase === "fromOffice"
 }
 
 // Bedroom-local origin of the nightstand. The open tray sits 0.34 ahead of it
@@ -192,8 +199,56 @@ export function fromRoomDuration(reduced: boolean) {
 
 export const INSIDE = {
   position: [0, SILL_Y + 1.66, BACK_Z - 1.28] as Vec3,
-  look: [0, 2.05, -2.4] as Vec3,
+  // A few degrees toward the audience's left, so the office door stays in frame
+  // with the board. Narrow viewports look further left and open the lens.
+  look: [-1.75, 2.02, -2.55] as Vec3,
   fov: 44,
+}
+
+export function insideView(narrow: boolean) {
+  if (!narrow) return INSIDE
+  return {
+    position: [-0.45, INSIDE.position[1], INSIDE.position[2] - 0.2] as Vec3,
+    look: [-4.15, 1.52, -5.35] as Vec3,
+    fov: 78,
+  }
+}
+
+// Audience's left wall (negative X) while facing the blackboard, on the open
+// floor in front of the tiers and clear of the side windows.
+export const OFFICE_DOOR = {
+  x: -INNER_X,
+  z: -6.28,
+  width: 1.18,
+  height: 2.48,
+}
+
+export const OFFICE_ORIGIN: Vec3 = [-52, 0, 16]
+
+export const OFFICE = {
+  width: 5.4,
+  depth: 4.5,
+  height: 3.02,
+}
+
+export const OFFICE_APPROACH = {
+  position: [-4.7, 1.58, -4.15] as Vec3,
+  look: [OFFICE_DOOR.x + 0.2, 1.28, OFFICE_DOOR.z] as Vec3,
+}
+
+export const OFFICE_VIEW = {
+  position: [OFFICE_ORIGIN[0] + 0.28, 1.48, OFFICE_ORIGIN[2] + 1.28] as Vec3,
+  look: [OFFICE_ORIGIN[0] - 0.2, 1.14, OFFICE_ORIGIN[2] - 1.45] as Vec3,
+  fov: 48,
+}
+
+export function officeView(narrow: boolean) {
+  if (!narrow) return OFFICE_VIEW
+  return {
+    position: [OFFICE_VIEW.position[0] + 0.05, OFFICE_VIEW.position[1] - 0.02, OFFICE_VIEW.position[2] + 0.42] as Vec3,
+    look: OFFICE_VIEW.look,
+    fov: 68,
+  }
 }
 
 export const SIT_FOV = 37

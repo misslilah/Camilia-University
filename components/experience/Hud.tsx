@@ -16,6 +16,8 @@ export function Hud({
   onStand,
   onRoom,
   onLeaveRoom,
+  onOffice,
+  onLeaveOffice,
   onCloseNightstand,
   onLeaveHall,
   onSelect,
@@ -36,6 +38,8 @@ export function Hud({
   onStand: () => void
   onRoom: () => void
   onLeaveRoom: () => void
+  onOffice: () => void
+  onLeaveOffice: () => void
   onCloseNightstand: () => void
   onLeaveHall: () => void
   onSelect: (id: string) => void
@@ -191,10 +195,19 @@ export function Hud({
         aria-hidden={phase !== "inside" || guided}
         inert={phase !== "inside" || guided}
         className={cn(
-          "absolute top-20 left-5 transition-opacity duration-500 sm:top-auto sm:bottom-8 sm:left-16",
+          "absolute top-20 left-5 flex flex-col items-start gap-2 transition-opacity duration-500 sm:top-auto sm:bottom-8 sm:left-16",
           phase === "inside" && !guided ? "opacity-100" : "pointer-events-none opacity-0",
         )}
       >
+        <Button
+          variant="outline"
+          data-office-door
+          className="pointer-events-auto rounded-full border-[#f3ead7]/30 bg-[#1a120e]/55 text-[#f6f0e6] backdrop-blur-md hover:bg-[#f3ead7] hover:text-[#2a1c14]"
+          onClick={onOffice}
+        >
+          Camilia's office
+          <ArrowRight />
+        </Button>
         <Button
           variant="outline"
           className="pointer-events-auto rounded-full border-[#f3ead7]/30 bg-[#1a120e]/55 text-[#f6f0e6] backdrop-blur-md hover:bg-[#f3ead7] hover:text-[#2a1c14]"
@@ -203,6 +216,31 @@ export function Hud({
           <ArrowLeft />
           Back to the hallway
         </Button>
+      </div>
+
+      <div
+        aria-hidden={phase !== "office"}
+        inert={phase !== "office"}
+        className={cn(
+          "absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 pr-4 pb-5 pl-16 transition-opacity duration-500 sm:pr-7 sm:pb-7",
+          phase === "office" ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+      >
+        <Button
+          variant="outline"
+          data-leave-office
+          className="pointer-events-auto rounded-full border-[#f3ead7]/30 bg-[#1a120e]/55 text-[#f6f0e6] backdrop-blur-md hover:bg-[#f3ead7] hover:text-[#2a1c14]"
+          onClick={onLeaveOffice}
+        >
+          <ArrowLeft />
+          Back to the amphitheater
+        </Button>
+        <p className="hidden rounded-full bg-[#1a120e]/45 px-3 py-2 text-xs tracking-wide text-[#f6f0e6]/85 backdrop-blur-md sm:block">
+          Move the mouse to look around · The door returns to the hall
+        </p>
+        <p className="rounded-full bg-[#1a120e]/45 px-3 py-2 text-xs tracking-wide text-[#f6f0e6]/85 backdrop-blur-md sm:hidden">
+          Drag to look · The door returns to the hall
+        </p>
       </div>
 
       {phase === "sitting" && !guided && (
@@ -237,7 +275,11 @@ export function Hud({
       <p className="sr-only" aria-live="polite">
         {phase === "arrival" && "You are at the doors of Camilia University."}
         {phase === "opening" && "The doors are opening."}
-        {phase === "inside" && "Choose a chair in the hall. Press Escape to go back to the hallway."}
+        {phase === "inside" && "Choose a chair in the hall. The door on the left opens Camilia's office. Press Escape to go back to the hallway."}
+        {phase === "toOffice" && "You open the door to Camilia's office."}
+        {phase === "office" &&
+          "You are in Camilia's office: dark wood, a desk, and a window with daylight. Press Escape to return to the amphitheater."}
+        {phase === "fromOffice" && "You leave the office and return to the amphitheater."}
         {phase === "leaving" && "You walk back out to the hallway."}
         {phase === "toRoom" && "You open the bedroom door."}
         {phase === "room" &&
