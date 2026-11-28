@@ -2,6 +2,7 @@ import { Vector3 } from "three"
 import {
   BACK_Z,
   INSIDE,
+  OFFICE_ORIGIN,
   OUTSIDE,
   ROOM_APPROACH,
   doorDuration,
@@ -12,7 +13,15 @@ import {
   sitDuration,
   toRoomDuration,
   type Seat,
+  type Vec3,
 } from "@/lib/scene"
+
+function seatPan(seat: Seat) {
+  const office = Math.abs(seat.position[0] - OFFICE_ORIGIN[0]) < 12 && Math.abs(seat.position[0]) > 20
+  const scale = office ? 3 : 10
+  const x = office ? seat.position[0] - OFFICE_ORIGIN[0] : seat.position[0]
+  return Math.max(-0.5, Math.min(0.5, x / scale))
+}
 
 const CLIPS = [
   "door-latch",
@@ -392,7 +401,7 @@ class HallSound {
     this.roomLevel(ROOM_LEVEL, 0.6)
   }
 
-  sit(reduced: boolean, seat: Seat) {
+  sit(reduced: boolean, seat: Seat, from: Vec3 = INSIDE.position) {
     this.silence(this.playing)
     const total = sitDuration(reduced)
     const walkUntil = total * 0.55
@@ -402,12 +411,12 @@ class HallSound {
       const e = smooth(t)
       points.push({
         time: t * walkUntil,
-        x: INSIDE.position[0] + (seat.sit[0] - INSIDE.position[0]) * e,
-        z: INSIDE.position[2] + (seat.sit[2] - INSIDE.position[2]) * e,
+        x: from[0] + (seat.sit[0] - from[0]) * e,
+        z: from[2] + (seat.sit[2] - from[2]) * e,
       })
     }
     const steps = horizontalWalk(points, () => "wood", 0.82).filter((step) => step.time < walkUntil)
-    const side = Math.max(-0.5, Math.min(0.5, seat.position[0] / 10))
+    const side = seatPan(seat)
     this.play([
       ...this.steps(steps, () => 0.28),
       { clip: "chair-sit", at: total * 0.46, gain: 0.32, pan: side, wet: 0.22, rate: 1.04 },
@@ -417,12 +426,12 @@ class HallSound {
     ])
   }
 
-  stand(reduced: boolean, seat: Seat | null) {
+  stand(reduced: boolean, seat: Seat | null, to: Vec3 = INSIDE.position) {
     this.silence(this.writing)
     this.silence(this.playing)
     const total = riseDuration(reduced)
-    const side = seat ? Math.max(-0.5, Math.min(0.5, seat.position[0] / 10)) : 0
-    const from = seat ? seat.sit : INSIDE.position
+    const side = seat ? seatPan(seat) : 0
+    const from = seat ? seat.sit : to
     const points: { time: number; x: number; z: number }[] = []
     const begin = total * 0.32
     for (let i = 0; i <= 120; i += 1) {
@@ -430,8 +439,8 @@ class HallSound {
       const e = smooth(t)
       points.push({
         time: begin + t * (total - begin),
-        x: from[0] + (INSIDE.position[0] - from[0]) * e,
-        z: from[2] + (INSIDE.position[2] - from[2]) * e,
+        x: from[0] + (to[0] - from[0]) * e,
+        z: from[2] + (to[2] - from[2]) * e,
       })
     }
     const steps = horizontalWalk(points, () => "wood", 0.82)

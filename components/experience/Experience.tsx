@@ -27,10 +27,12 @@ import { sound } from "@/lib/sound"
 import { subscribeStage, videoPlaying } from "@/lib/stage"
 import {
   CHAPTERS,
+  OFFICE_VIEW,
   OUTSIDE,
   inOffice,
   inRoom,
   neighbor,
+  officeSeatById,
   seatById,
   type Phase,
 } from "@/lib/scene"
@@ -124,6 +126,8 @@ export default function Experience() {
   const roomDoorRef = useRef(0)
   const officeDoorRef = useRef(0)
   const lookRef = useRef<LookOffset>({ yaw: 0, pitch: 0 })
+  const phaseNow = useRef(phase)
+  phaseNow.current = phase
   const dragRef = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null)
   const [saved] = useState(() => loadCharacter())
   const [character, setCharacter] = useState<Character | null>(saved?.character ?? null)
@@ -164,7 +168,7 @@ export default function Experience() {
   const go = useCallback((next: Phase) => {
     setPhase(next)
     setPhaseAt(performance.now())
-    if (next !== "sitting") {
+    if (next !== "sitting" && next !== "officeSit") {
       setSettled(false)
       setChapterId(null)
       if (next !== "inside") setSeatId(null)
@@ -429,10 +433,31 @@ export default function Experience() {
   )
 
   const stand = useCallback(() => {
-    if (seatId) setFocused(seatId)
-    sound.stand(reduced, seatById(seatId))
-    go("inside")
+    const office = officeSeatById(seatId)
+    const current = office ?? seatById(seatId)
+    if (!office && seatId) setFocused(seatId)
+    lookRef.current = { yaw: 0, pitch: 0 }
+    sound.stand(reduced, current, office ? OFFICE_VIEW.position : undefined)
+    go(office ? "office" : "inside")
   }, [go, reduced, seatId])
+
+  const pickOfficeSeat = useCallback(
+    (id: string) => {
+      if (phase !== "office" && phase !== "officeSit") return
+      if (phase === "officeSit" && id === seatId) {
+        stand()
+        return
+      }
+      const target = officeSeatById(id)
+      if (!target) return
+      setSeatId(id)
+      setSettled(false)
+      lookRef.current = { yaw: 0, pitch: 0 }
+      sound.sit(reduced, target, OFFICE_VIEW.position)
+      go("officeSit")
+    },
+    [go, phase, reduced, seatId, stand],
+  )
 
   const openChapter = useCallback((id: string) => {
     setChapterId(id)
@@ -522,6 +547,7 @@ export default function Experience() {
       if (phase === "opening" && event.key === "Escape") skip()
       if (phase === "room" && event.key === "Escape") leaveRoom()
       if (phase === "office" && event.key === "Escape") leaveOffice()
+      if (phase === "officeSit" && event.key === "Escape") stand()
       if (phase === "wardrobe" && event.key === "Escape") closeWardrobe()
       if (phase === "wardrobe" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
         event.preventDefault()
@@ -565,7 +591,7 @@ export default function Experience() {
 
   if (!webgl) return <FlatCampus />
 
-  const seat = seatById(seatId)
+  const seat = phase === "officeSit" ? officeSeatById(seatId) : seatById(seatId)
   const activeId = phase === "inside" ? hovered || focused : seatId
 
   return (
@@ -636,7 +662,7 @@ export default function Experience() {
           onNightstand={openNightstand}
           onNightstandClose={closeNightstand}
         />
-        <Office phase={phase} onLeave={leaveOffice} />
+        <Office phase={phase} seatId={phase === "office" || phase === "officeSit" ? seatId : null} onLeave={leaveOffice} onSit={pickOfficeSeat} />
         <Director
           phase={phase}
           phaseAt={phaseAt}
@@ -654,7 +680,7 @@ export default function Experience() {
           onEntered={() => go("inside")}
           onSat={() => {
             setSettled(true)
-            sound.writeMenu()
+            if (phaseNow.current === "sitting") sound.writeMenu()
           }}
         />
       </Canvas>

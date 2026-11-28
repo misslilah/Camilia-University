@@ -235,15 +235,15 @@ export function Hud({
           <ArrowLeft />
           Back to the amphitheater
         </Button>
-        <p className="hidden rounded-full bg-[#1a120e]/45 px-3 py-2 text-xs tracking-wide text-[#f6f0e6]/85 backdrop-blur-md sm:block">
-          Move the mouse to look around · The door returns to the hall
+          <p className="hidden rounded-full bg-[#1a120e]/45 px-3 py-2 text-xs tracking-wide text-[#f6f0e6]/85 backdrop-blur-md sm:block">
+          Move the mouse to look around · Click a chair to sit · The door returns to the hall
         </p>
         <p className="rounded-full bg-[#1a120e]/45 px-3 py-2 text-xs tracking-wide text-[#f6f0e6]/85 backdrop-blur-md sm:hidden">
-          Drag to look · The door returns to the hall
+          Drag to look · Tap a chair to sit · The door returns to the hall
         </p>
       </div>
 
-      {phase === "sitting" && !guided && (
+      {(phase === "sitting" || phase === "officeSit") && !guided && (
         <div className="absolute inset-x-0 bottom-5 flex items-end justify-between gap-3 pr-4 pl-16 sm:bottom-7 sm:pr-7">
           <Button
             variant="outline"
@@ -278,7 +278,9 @@ export function Hud({
         {phase === "inside" && "Choose a chair in the hall. The door on the left opens Camilia's office. Press Escape to go back to the hallway."}
         {phase === "toOffice" && "You open the door to Camilia's office."}
         {phase === "office" &&
-          "You are in Camilia's office: dark wood, a desk, and a window with daylight. Press Escape to return to the amphitheater."}
+          "You are in Camilia's office. The desk is ahead, with chairs facing it. A bookcase is on the right and the window looks onto a forest. Press Escape, or use the door, to return to the amphitheater."}
+        {phase === "officeSit" &&
+          `${seat?.label ?? "You are seated facing the desk"}. Press Escape or Stand up to rise.`}
         {phase === "fromOffice" && "You leave the office and return to the amphitheater."}
         {phase === "leaving" && "You walk back out to the hallway."}
         {phase === "toRoom" && "You open the bedroom door."}

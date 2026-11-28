@@ -14,6 +14,7 @@ export type Phase =
   | "fromRoom"
   | "toOffice"
   | "office"
+  | "officeSit"
   | "fromOffice"
 
 export type Chapter = {
@@ -90,7 +91,7 @@ export function inRoom(phase: Phase) {
 }
 
 export function inOffice(phase: Phase) {
-  return phase === "office" || phase === "fromOffice"
+  return phase === "office" || phase === "officeSit" || phase === "fromOffice"
 }
 
 // Bedroom-local origin of the nightstand. The open tray sits 0.34 ahead of it
@@ -226,9 +227,9 @@ export const OFFICE_DOOR = {
 export const OFFICE_ORIGIN: Vec3 = [-52, 0, 16]
 
 export const OFFICE = {
-  width: 5.4,
-  depth: 4.5,
-  height: 3.02,
+  width: 7.8,
+  depth: 7.2,
+  height: 3.18,
 }
 
 export const OFFICE_APPROACH = {
@@ -236,18 +237,44 @@ export const OFFICE_APPROACH = {
   look: [OFFICE_DOOR.x + 0.2, 1.28, OFFICE_DOOR.z] as Vec3,
 }
 
+// Standing view, well back from the desk so the desktop, the visitor chairs,
+// and the window share the frame. Narrow viewports step back and open the lens.
 export const OFFICE_VIEW = {
-  position: [OFFICE_ORIGIN[0] + 0.28, 1.48, OFFICE_ORIGIN[2] + 1.28] as Vec3,
-  look: [OFFICE_ORIGIN[0] - 0.2, 1.14, OFFICE_ORIGIN[2] - 1.45] as Vec3,
-  fov: 48,
+  position: [OFFICE_ORIGIN[0] + 0.12, 1.52, OFFICE_ORIGIN[2] + 2.28] as Vec3,
+  look: [OFFICE_ORIGIN[0] + 0.7, 0.96, OFFICE_ORIGIN[2] - 1.02] as Vec3,
+  fov: 58,
 }
 
 export function officeView(narrow: boolean) {
   if (!narrow) return OFFICE_VIEW
   return {
-    position: [OFFICE_VIEW.position[0] + 0.05, OFFICE_VIEW.position[1] - 0.02, OFFICE_VIEW.position[2] + 0.42] as Vec3,
-    look: OFFICE_VIEW.look,
-    fov: 68,
+    position: [OFFICE_ORIGIN[0], 1.48, OFFICE_ORIGIN[2] + 2.52] as Vec3,
+    look: [OFFICE_ORIGIN[0] + 0.04, 0.9, OFFICE_ORIGIN[2] - 0.72] as Vec3,
+    fov: 78,
+  }
+}
+
+// Visitor chairs on the guest side of the desk, facing Camilia's chair.
+export const OFFICE_CHAIRS: { id: string; label: string; x: number; z: number }[] = [
+  { id: "office-left", label: "Chair facing the desk", x: -0.5, z: 0.72 },
+  { id: "office-right", label: "Chair facing the desk", x: 0.54, z: 0.72 },
+]
+
+const OFFICE_SIT_LOOK: Vec3 = [OFFICE_ORIGIN[0] + 0.02, 1.02, OFFICE_ORIGIN[2] - 1.62]
+
+export function officeSeatById(id: string | null): Seat | null {
+  if (!id) return null
+  const chair = OFFICE_CHAIRS.find((item) => item.id === id)
+  if (!chair) return null
+  return {
+    id: chair.id,
+    row: -1,
+    n: 0,
+    label: chair.label,
+    position: [OFFICE_ORIGIN[0] + chair.x, 0, OFFICE_ORIGIN[2] + chair.z],
+    yaw: Math.PI,
+    sit: [OFFICE_ORIGIN[0] + chair.x, 1.12, OFFICE_ORIGIN[2] + chair.z + 0.04],
+    look: OFFICE_SIT_LOOK,
   }
 }
 

@@ -134,7 +134,7 @@ export function Director({
       if (phase === "opening") {
         motion.mode = "enter"
         motion.toFov = INSIDE.fov
-      } else if (phase === "sitting" && seat) {
+      } else if ((phase === "sitting" || phase === "officeSit") && seat) {
         motion.mode = "lerp"
         motion.duration = sitDuration(reduced)
         toP.current.set(...seat.sit)
@@ -209,17 +209,24 @@ export function Director({
         motion.toFov = narrow ? 62 : 42
       } else if (phase === "office") {
         const view = officeView(narrow)
-        motion.mode = "office"
         roomBase.current.set(...view.look)
         roomTurn.current = { yaw: 0, pitch: 0 }
         motion.toFov = view.fov
-        motion.duration = wardrobeDuration(reduced)
-        motion.blend = 1
-        motion.fade = 1
-        camera.position.set(...view.position)
-        look.current.copy(roomBase.current)
-        camera.fov = view.fov
-        camera.updateProjectionMatrix()
+        motion.duration = previous === "officeSit" ? riseDuration(reduced) : wardrobeDuration(reduced)
+        if (previous === "officeSit") {
+          motion.mode = "lerp"
+          motion.fade = 0
+          toP.current.set(...view.position)
+          toL.current.set(...view.look)
+        } else {
+          motion.mode = "office"
+          motion.blend = 1
+          motion.fade = 1
+          camera.position.set(...view.position)
+          look.current.copy(roomBase.current)
+          camera.fov = view.fov
+          camera.updateProjectionMatrix()
+        }
       } else if (phase === "fromOffice") {
         motion.mode = "fromOffice"
         motion.duration = fromRoomDuration(reduced)
@@ -250,7 +257,7 @@ export function Director({
 
     if (phase === "toOffice") {
       officeDoorRef.current = smootherstep(Math.min(1, elapsed / roomDoorDuration(reduced)))
-    } else if (phase === "office" || phase === "fromOffice") {
+    } else if (phase === "office" || phase === "officeSit" || phase === "fromOffice") {
       officeDoorRef.current = 1
     } else {
       officeDoorRef.current = Math.max(0, officeDoorRef.current - delta * 1.4)
@@ -272,6 +279,12 @@ export function Director({
         toL.current.set(...view.look)
         motion.toFov = view.fov
       }
+      if (phase === "office") {
+        const view = officeView(narrow)
+        toP.current.set(...view.position)
+        toL.current.set(...view.look)
+        motion.toFov = view.fov
+      }
       motion.elapsed += delta
       const t = Math.min(1, motion.elapsed / motion.duration)
       if (motion.fade > 0) motion.fade = Math.max(0, motion.fade - delta / (reduced ? 0.25 : 0.7))
@@ -283,9 +296,13 @@ export function Director({
         camera.position.x += Math.sin(time * 0.32) * 0.02
         camera.position.y += Math.sin(time * 0.46) * 0.01
       }
-      if (t >= 1 && phase === "sitting" && !motion.notified) {
+      if (t >= 1 && (phase === "sitting" || phase === "officeSit") && !motion.notified) {
         motion.notified = true
         callbacks.current.onSat()
+      }
+      if (t >= 1 && phase === "office") {
+        motion.mode = "office"
+        roomTurn.current = { yaw: 0, pitch: 0 }
       }
     } else if (motion.mode === "leaving") {
       motion.elapsed += delta
