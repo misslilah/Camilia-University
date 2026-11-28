@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server"
+import { LOCAL_NOTICE, originRefused } from "@/lib/academy-entry"
 import { requestOrigin } from "@/lib/patreon-server"
 import {
   downloadObject,
@@ -32,14 +33,24 @@ function cookieOptions(request: Request, maxAge: number) {
   }
 }
 
-function refused(request: Request) {
-  const origin = request.headers.get("origin")
-  if (!origin) return false
+function requestHosts(request: Request) {
+  const forwarded = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ?? ""
+  const host = request.headers.get("host")?.trim() ?? ""
+  let urlHost = ""
   try {
-    return new URL(origin).host !== new URL(requestOrigin(request)).host
+    urlHost = new URL(request.url).host
   } catch {
-    return true
+    urlHost = ""
   }
+  return [forwarded, host, urlHost]
+}
+
+function refused(request: Request) {
+  return originRefused(request.headers.get("origin"), requestHosts(request))
+}
+
+function localVisit() {
+  return NextResponse.json({ local: true, notice: LOCAL_NOTICE })
 }
 
 function encode(session: StudentSession) {
@@ -119,14 +130,10 @@ export async function academySignUp(request: NextRequest) {
     return NextResponse.json({ error: "Enter your name, a valid email, and a password of at least 8 characters." }, { status: 400 })
   }
   const result = await signUp(email, password, name)
-  if ("error" in result && result.error) return NextResponse.json({ error: result.error }, { status: supabaseConfig() ? 400 : 503 })
-  if ("confirm" in result && result.confirm) {
-    return NextResponse.json({
-      confirm: "Thank you. Please confirm your account by clicking the link in your email.",
-    })
-  }
-  if (!("session" in result) || !result.session) return NextResponse.json({ error: "The academy could not open that record." }, { status: 400 })
-  return withSession(request, { ...result.session, name })
+  if ("session" in result && result.session) return withSession(request, { ...result.session, name })
+  if ("local" in result && result.local) return localVisit()
+  const message = "error" in result && result.error ? result.error : "The academy could not open that record."
+  return NextResponse.json({ error: message }, { status: 400 })
 }
 
 export async function academySignIn(request: NextRequest) {
@@ -134,12 +141,17 @@ export async function academySignIn(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
   const email = cleanEmail(body?.email)
   const password = cleanPassword(body?.password)
-  if (!email || !password) return NextResponse.json({ error: "Enter the email and password of your student record." }, { status: 400 })
+  if (!email || !password) {
+    return NextResponse.json({ error: "Enter a valid email and a password of at least 8 characters." }, { status: 400 })
+  }
   const result = await signIn(email, password)
-  if ("error" in result && result.error) return NextResponse.json({ error: result.error }, { status: supabaseConfig() ? 401 : 503 })
-  if (!("session" in result) || !result.session) return NextResponse.json({ error: "Those details don't match a student record." }, { status: 401 })
-  const name = properName(result.session.name, email) || properName(cleanName(body?.name), email) || "Student"
-  return withSession(request, { ...result.session, name })
+  if ("session" in result && result.session) {
+    const name = properName(result.session.name, email) || properName(cleanName(body?.name), email) || "Student"
+    return withSession(request, { ...result.session, name })
+  }
+  if ("local" in result && result.local) return localVisit()
+  const message = "error" in result && result.error ? result.error : "Those details don't match a student record."
+  return NextResponse.json({ error: message }, { status: 401 })
 }
 
 export async function academyRename(request: NextRequest) {

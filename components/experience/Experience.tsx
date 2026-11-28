@@ -53,10 +53,16 @@ function markArrival() {
   }
 }
 
-function storedStudent(): Student | null {
+function storedStudent(): (Student & { local?: boolean }) | null {
   try {
-    const local = JSON.parse(window.localStorage.getItem("camilia-student") || "") as Student
-    if (local?.name && local?.email) return local
+    const local = JSON.parse(window.localStorage.getItem("camilia-student") || "") as {
+      name?: unknown
+      email?: unknown
+      local?: unknown
+    }
+    if (typeof local?.name === "string" && typeof local?.email === "string" && local.name && local.email) {
+      return { name: local.name, email: local.email, local: local.local === true }
+    }
   } catch {
     // No local student record yet.
   }
@@ -123,6 +129,7 @@ export default function Experience() {
   const [character, setCharacter] = useState<Character | null>(saved?.character ?? null)
   const [created, setCreated] = useState(saved?.created ?? false)
   const [student, setStudent] = useState<Student | null>(null)
+  const [localOnly, setLocalOnly] = useState(false)
   const [academyReady, setAcademyReady] = useState(false)
   const [introduced, setIntroduced] = useState<boolean | null>(null)
   const [traveling, setTraveling] = useState(false)
@@ -206,6 +213,7 @@ export default function Experience() {
         if (data.student) {
           const named = await chosenName(data.student)
           if (cancel) return
+          setLocalOnly(false)
           setStudent(named)
           const progress = await fetch("/api/academy/progress")
             .then((response) => response.json())
@@ -219,12 +227,11 @@ export default function Experience() {
           setCreated(true)
           return
         }
-        if (!data.configured) {
-          const local = storedStudent()
-          if (local) {
-            setStudent(local)
-            setIntroduced(arrivalSeen())
-          }
+        const local = storedStudent()
+        if (local && (!data.configured || local.local)) {
+          setStudent({ name: local.name, email: local.email })
+          setLocalOnly(Boolean(data.configured))
+          setIntroduced(arrivalSeen())
         }
       })
       .catch(() => {})
@@ -335,13 +342,13 @@ export default function Experience() {
   useEffect(() => {
     if (!created || !character) return
     saveCharacter(character)
-    if (!student || !academyReady || introduced === null) return
+    if (!student || !academyReady || localOnly || introduced === null) return
     fetch("/api/academy/progress", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(introduced ? { character, introduced: true } : { character }),
     }).catch(() => {})
-  }, [academyReady, character, created, introduced, student])
+  }, [academyReady, character, created, introduced, localOnly, student])
 
   const createCharacter = useCallback(() => setCreated(true), [])
 
@@ -465,7 +472,7 @@ export default function Experience() {
     tourHop.current = null
     setTraveling(false)
     setIntroduced(true)
-    if (academyReady && student) {
+    if (academyReady && student && !localOnly) {
       fetch("/api/academy/progress", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -473,7 +480,7 @@ export default function Experience() {
       }).catch(() => {})
     }
     if (phase === "computer") closeComputer()
-  }, [academyReady, closeComputer, phase, student])
+  }, [academyReady, closeComputer, localOnly, phase, student])
 
   const continueArrival = useCallback(() => {
     if (introduced !== false) return
@@ -666,11 +673,15 @@ export default function Experience() {
           const next = { name, email: student?.email ?? "" }
           setStudent(next)
           try {
-            window.localStorage.setItem("camilia-student", JSON.stringify(next))
+            const previous = storedStudent()
+            window.localStorage.setItem(
+              "camilia-student",
+              JSON.stringify(previous?.local || localOnly ? { ...next, local: true } : next),
+            )
           } catch {
             // The name still stays on the student record.
           }
-          if (academyReady) {
+          if (academyReady && !localOnly) {
             fetch("/api/academy/profile", {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
@@ -681,6 +692,7 @@ export default function Experience() {
         guided={Boolean(student) && introduced !== true && !gate}
         onSignOut={() => {
           setStudent(null)
+          setLocalOnly(false)
           setIntroduced(null)
           tourHop.current = null
           setTraveling(false)
@@ -705,8 +717,9 @@ export default function Experience() {
         <Enrollment
           configured={academyReady}
           onClose={() => setGate(null)}
-          onEnrolled={(next) => {
+          onEnrolled={(next, local) => {
             setStudent(next)
+            setLocalOnly(Boolean(local))
             const action = gate
             setGate(null)
             const resume = (seen: boolean) => {
@@ -716,7 +729,7 @@ export default function Experience() {
               else if (action === "direct") skip()
               else enterRoom()
             }
-            if (!academyReady) {
+            if (!academyReady || local) {
               resume(arrivalSeen())
               return
             }

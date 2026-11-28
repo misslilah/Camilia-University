@@ -1,3 +1,4 @@
+import { decideSignin, decideSignup, type AuthBody } from "@/lib/academy-entry"
 import { MAX_UPLOAD_BYTES } from "@/lib/patreon-access"
 import { resumableEndpoint } from "@/lib/resumable"
 import { properName } from "@/lib/student-name"
@@ -70,11 +71,16 @@ function readSession(payload: AuthPayload, email: string): AuthSession | null {
   }
 }
 
-const MAIL_ERROR = "The confirmation email could not be sent. In Supabase, check the Brevo SMTP login, the SMTP key, and the sender address, then try again."
+const EXISTS = "A student with this email is already enrolled. Sign in instead."
+const CLOSED = "The academy could not open that record."
+const MISMATCH = "Those details don't match a student record."
 
-export async function signUp(email: string, password: string, name: string) {
+export type SignUpResult = { session: AuthSession } | { local: true } | { error: string }
+export type SignInResult = { session: AuthSession } | { local: true } | { error: string }
+
+export async function signUp(email: string, password: string, name: string): Promise<SignUpResult> {
   const config = supabaseConfig()
-  if (!config) return { error: "Enrollment is not open yet." }
+  if (!config) return { local: true }
   let response: Response
   try {
     response = await fetch(`${config.url}/auth/v1/signup`, {
@@ -84,33 +90,37 @@ export async function signUp(email: string, password: string, name: string) {
       signal: AbortSignal.timeout(20_000),
     })
   } catch {
-    return { error: MAIL_ERROR }
+    return { local: true }
   }
-  const payload = (await response.json().catch(() => ({}))) as AuthPayload & { msg?: string; error_description?: string; code?: string }
-  if (!response.ok) {
-    const message = `${payload.msg ?? ""} ${payload.error_description ?? ""}`.toLowerCase()
-    if (message.includes("already")) return { error: "A student with this email is already enrolled. Sign in instead." }
-    if (message.includes("confirmation") || message.includes("smtp") || message.includes("email")) return { error: MAIL_ERROR }
-    return { error: "The academy could not open that record." }
-  }
-  const session = readSession(payload, email)
-  if (!session) return { confirm: true as const }
-  return { session }
+  const payload = (await response.json().catch(() => ({}))) as AuthPayload & AuthBody
+  const session = response.ok ? readSession(payload, email) : null
+  const decision = decideSignup(response.status, payload, Boolean(session))
+  if (decision === "session" && session) return { session }
+  if (decision === "exists") return { error: EXISTS }
+  if (decision === "local") return { local: true }
+  return { error: CLOSED }
 }
 
-export async function signIn(email: string, password: string) {
+export async function signIn(email: string, password: string): Promise<SignInResult> {
   const config = supabaseConfig()
-  if (!config) return { error: "Enrollment is not open yet." }
-  const response = await fetch(`${config.url}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: authHeaders(config.anonKey),
-    body: JSON.stringify({ email, password }),
-  })
-  const payload = (await response.json().catch(() => ({}))) as AuthPayload
-  if (!response.ok) return { error: "Those details don't match a student record." }
-  const session = readSession(payload, email)
-  if (!session) return { error: "Those details don't match a student record." }
-  return { session }
+  if (!config) return { local: true }
+  let response: Response
+  try {
+    response = await fetch(`${config.url}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: authHeaders(config.anonKey),
+      body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(20_000),
+    })
+  } catch {
+    return { local: true }
+  }
+  const payload = (await response.json().catch(() => ({}))) as AuthPayload & AuthBody
+  const session = response.ok ? readSession(payload, email) : null
+  const decision = decideSignin(response.status, payload, Boolean(session))
+  if (decision === "session" && session) return { session }
+  if (decision === "local") return { local: true }
+  return { error: MISMATCH }
 }
 
 // The user id used for stored progress comes only from this check, never from the cookie.

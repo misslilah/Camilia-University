@@ -1,9 +1,31 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Button } from "@/components/ui/button"
+import { LOCAL_NOTICE } from "@/lib/academy-entry"
+import { properName } from "@/lib/student-name"
 
 export type Student = { name: string; email: string }
+
+const STUDENT_KEY = "camilia-student"
+
+function rememberLocal(student: Student) {
+  try {
+    window.localStorage.setItem(STUDENT_KEY, JSON.stringify({ name: student.name, email: student.email, local: true }))
+  } catch {
+    // The visit can continue even if this browser blocks storage.
+  }
+}
+
+function savedName(email: string) {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(STUDENT_KEY) || "") as { name?: unknown; email?: unknown }
+    if (typeof stored.email === "string" && stored.email.toLowerCase() === email) return properName(typeof stored.name === "string" ? stored.name : "", email)
+  } catch {
+    // No local student record yet.
+  }
+  return ""
+}
 
 export function Enrollment({
   configured,
@@ -12,7 +34,7 @@ export function Enrollment({
 }: {
   configured: boolean
   onClose: () => void
-  onEnrolled: (student: Student) => void
+  onEnrolled: (student: Student, local?: boolean) => void
 }) {
   const [mode, setMode] = useState<"enroll" | "signin">("enroll")
   const [name, setName] = useState("")
@@ -21,26 +43,53 @@ export function Enrollment({
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [pending, setPending] = useState(false)
+  const [leaving, setLeaving] = useState<Student | null>(null)
+  const onEnrolledRef = useRef(onEnrolled)
+  onEnrolledRef.current = onEnrolled
+
+  useEffect(() => {
+    if (!leaving) return
+    const id = window.setTimeout(() => {
+      rememberLocal(leaving)
+      onEnrolledRef.current(leaving, true)
+    }, 1600)
+    return () => window.clearTimeout(id)
+  }, [leaving])
+
+  function enterLocal(student: Student, line?: string) {
+    if (!line) {
+      rememberLocal(student)
+      onEnrolled(student, true)
+      return
+    }
+    setNotice(line)
+    setPending(true)
+    setLeaving(student)
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     setError("")
     setNotice("")
+    const address = email.trim().toLowerCase()
+    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) && address.length <= 160
+    const validPassword = password.length >= 8 && password.length <= 200
+    const chosen = properName(name, address)
+    if (!validEmail || !validPassword || (mode === "enroll" && !chosen)) {
+      setError(
+        mode === "enroll"
+          ? "Enter your name, a valid email, and a password of at least 8 characters."
+          : "Enter a valid email and a password of at least 8 characters.",
+      )
+      return
+    }
+    const student = { name: chosen || savedName(address) || "Student", email: address }
     if (!configured) {
-      const student = { name: name.trim(), email: email.trim().toLowerCase() }
-      if (student.name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(student.email) || password.length < 8) {
-        setError("Enter your name, a valid email, and a password of at least 8 characters.")
-        return
-      }
-      try {
-        window.localStorage.setItem("camilia-student", JSON.stringify(student))
-      } catch {
-        // The visit can continue even if this browser blocks storage.
-      }
-      onEnrolled(student)
+      enterLocal(student)
       return
     }
     setPending(true)
+    let hold = false
     try {
       const response = await fetch(mode === "enroll" ? "/api/academy/signup" : "/api/academy/login", {
         method: "POST",
@@ -48,30 +97,36 @@ export function Enrollment({
         body: JSON.stringify({ name, email, password }),
         signal: AbortSignal.timeout(25_000),
       })
-      const body = (await response.json().catch(() => ({}))) as { error?: string; student?: Student; confirm?: string }
-      if (body.confirm) {
-        setNotice(body.confirm)
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string
+        student?: Student
+        confirm?: string
+        local?: boolean
+        notice?: string
+      }
+      if (response.ok && body.student?.email) {
+        onEnrolled({ name: body.student.name || student.name, email: body.student.email })
         return
       }
-      if (!response.ok || !body.student) {
-        setError(body.error || "The academy could not open that record.")
+      const failed = response.status === 403 || response.status === 408 || response.status === 429 || response.status >= 500
+      if (body.local || body.confirm || failed) {
+        hold = true
+        enterLocal(student, body.notice || LOCAL_NOTICE)
         return
       }
-      onEnrolled(body.student)
+      setError(body.error || "The academy could not open that record.")
     } catch {
-      setError(
-        mode === "enroll"
-          ? "The confirmation email could not be sent. In Supabase, check the Brevo SMTP login, the SMTP key, and the sender address, then try again."
-          : "The academy could not be reached.",
-      )
+      hold = true
+      enterLocal(student, LOCAL_NOTICE)
     } finally {
-      setPending(false)
+      if (!hold) setPending(false)
     }
   }
 
   return (
     <div className="absolute inset-0 z-20 flex items-end justify-center bg-[#140f0c]/55 px-4 py-8 sm:items-center">
       <form
+        noValidate
         onSubmit={submit}
         className="w-full max-w-md rounded-3xl bg-[#1c1410]/95 p-6 text-[#f6f0e6] shadow-[0_24px_80px_rgba(0,0,0,0.45)] sm:p-8"
       >
@@ -109,7 +164,6 @@ export function Enrollment({
             <input
               required
               type="password"
-              minLength={8}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete={mode === "enroll" ? "new-password" : "current-password"}
