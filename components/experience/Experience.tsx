@@ -662,7 +662,7 @@ export default function Experience() {
           onNightstand={openNightstand}
           onNightstandClose={closeNightstand}
         />
-        <Office phase={phase} seatId={phase === "office" || phase === "officeSit" ? seatId : null} onLeave={leaveOffice} onSit={pickOfficeSeat} />
+        <Office phase={phase} reduced={reduced} seatId={phase === "office" || phase === "officeSit" ? seatId : null} onLeave={leaveOffice} onSit={pickOfficeSeat} />
         <Director
           phase={phase}
           phaseAt={phaseAt}

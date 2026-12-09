@@ -29,6 +29,7 @@ import {
   inRoom,
   insideView,
   leaveDuration,
+  officeDoorSwing,
   officeView,
   riseDuration,
   roomDoorDuration,
@@ -256,7 +257,8 @@ export function Director({
     }
 
     if (phase === "toOffice") {
-      officeDoorRef.current = smootherstep(Math.min(1, elapsed / roomDoorDuration(reduced)))
+      const swing = officeDoorSwing(reduced)
+      officeDoorRef.current = smootherstep(Math.min(1, Math.max(0, (elapsed - swing.lead) / swing.duration)))
     } else if (phase === "office" || phase === "officeSit" || phase === "fromOffice") {
       officeDoorRef.current = 1
     } else {

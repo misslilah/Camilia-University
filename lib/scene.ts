@@ -216,12 +216,14 @@ export function insideView(narrow: boolean) {
 }
 
 // Audience's left wall (negative X) while facing the blackboard, on the open
-// floor in front of the tiers and clear of the side windows.
+// floor in front of the tiers, between the front wall and the first side
+// window. Width and height are the wall opening; the architrave adds 0.13 a
+// side and its cornice tops out 0.4 above the opening.
 export const OFFICE_DOOR = {
   x: -INNER_X,
-  z: -6.28,
-  width: 1.18,
-  height: 2.48,
+  z: -6.2,
+  width: 1.04,
+  height: 2.24,
 }
 
 export const OFFICE_ORIGIN: Vec3 = [-52, 0, 16]
@@ -229,52 +231,63 @@ export const OFFICE_ORIGIN: Vec3 = [-52, 0, 16]
 export const OFFICE = {
   width: 7.8,
   depth: 7.2,
-  height: 3.18,
+  height: 3.3,
 }
 
+// Standing on the latch side of the door, so the leaf swings away to the right.
 export const OFFICE_APPROACH = {
-  position: [-4.7, 1.58, -4.15] as Vec3,
-  look: [OFFICE_DOOR.x + 0.2, 1.28, OFFICE_DOOR.z] as Vec3,
+  position: [-6.1, 1.62, OFFICE_DOOR.z - 0.42] as Vec3,
+  look: [OFFICE_DOOR.x - 0.6, 1.3, OFFICE_DOOR.z + 0.06] as Vec3,
 }
 
-// Standing view, well back from the desk so the desktop, the visitor chairs,
-// and the window share the frame. Narrow viewports step back and open the lens.
+export function officeDoorSwing(reduced: boolean) {
+  return reduced ? { lead: 0, duration: 0.2 } : { lead: 0.12, duration: 1.05 }
+}
+
+// Standing view, just inside the back wall, so the desk, the visitor chairs,
+// the window and the bookcase share the frame. Narrow viewports open the lens.
 export const OFFICE_VIEW = {
-  position: [OFFICE_ORIGIN[0] + 0.12, 1.52, OFFICE_ORIGIN[2] + 2.28] as Vec3,
-  look: [OFFICE_ORIGIN[0] + 0.7, 0.96, OFFICE_ORIGIN[2] - 1.02] as Vec3,
+  position: [OFFICE_ORIGIN[0] + 0.3, 1.62, OFFICE_ORIGIN[2] + 3.02] as Vec3,
+  look: [OFFICE_ORIGIN[0] + 0.12, 1.02, OFFICE_ORIGIN[2] - 1.2] as Vec3,
   fov: 58,
 }
 
 export function officeView(narrow: boolean) {
   if (!narrow) return OFFICE_VIEW
   return {
-    position: [OFFICE_ORIGIN[0], 1.48, OFFICE_ORIGIN[2] + 2.52] as Vec3,
-    look: [OFFICE_ORIGIN[0] + 0.04, 0.9, OFFICE_ORIGIN[2] - 0.72] as Vec3,
+    position: [OFFICE_ORIGIN[0] + 0.1, 1.6, OFFICE_ORIGIN[2] + 3.12] as Vec3,
+    look: [OFFICE_ORIGIN[0], 0.98, OFFICE_ORIGIN[2] - 1] as Vec3,
     fov: 78,
   }
 }
 
-// Visitor chairs on the guest side of the desk, facing Camilia's chair.
-export const OFFICE_CHAIRS: { id: string; label: string; x: number; z: number }[] = [
-  { id: "office-left", label: "Chair facing the desk", x: -0.5, z: 0.72 },
-  { id: "office-right", label: "Chair facing the desk", x: 0.54, z: 0.72 },
-]
+// Office-local placement of Camilia's desk; the visitor side faces +z.
+export const OFFICE_DESK = { x: 0, z: -1.35 }
 
-const OFFICE_SIT_LOOK: Vec3 = [OFFICE_ORIGIN[0] + 0.02, 1.02, OFFICE_ORIGIN[2] - 1.62]
+// Visitor armchairs on the guest side of the desk, turned slightly inward.
+export const OFFICE_CHAIRS: { id: string; label: string; x: number; z: number; turn: number }[] = [
+  { id: "office-left", label: "Chair facing the desk", x: -0.62, z: -0.05, turn: -0.2 },
+  { id: "office-right", label: "Chair facing the desk", x: 0.62, z: -0.05, turn: 0.2 },
+]
 
 export function officeSeatById(id: string | null): Seat | null {
   if (!id) return null
   const chair = OFFICE_CHAIRS.find((item) => item.id === id)
   if (!chair) return null
+  const back = 0.06
   return {
     id: chair.id,
     row: -1,
     n: 0,
     label: chair.label,
     position: [OFFICE_ORIGIN[0] + chair.x, 0, OFFICE_ORIGIN[2] + chair.z],
-    yaw: Math.PI,
-    sit: [OFFICE_ORIGIN[0] + chair.x, 1.12, OFFICE_ORIGIN[2] + chair.z + 0.04],
-    look: OFFICE_SIT_LOOK,
+    yaw: Math.PI + chair.turn,
+    sit: [
+      OFFICE_ORIGIN[0] + chair.x + Math.sin(chair.turn) * back,
+      1.16,
+      OFFICE_ORIGIN[2] + chair.z + Math.cos(chair.turn) * back,
+    ],
+    look: [OFFICE_ORIGIN[0] + OFFICE_DESK.x + chair.x * 0.2, 1.0, OFFICE_ORIGIN[2] + OFFICE_DESK.z - 0.8],
   }
 }
 
