@@ -1,4 +1,5 @@
 import type { CampaignTier, EntitledTier } from "@/lib/patreon-access"
+import { parseInstructions, type PostInstruction } from "@/lib/patreon-instructions"
 import { deleteObject, listObjects, readObject, uploadObject } from "@/lib/supabase"
 
 export type LibrarySession = {
@@ -28,6 +29,7 @@ export type LibraryMedia = {
   tierCents: number | null
   storagePath: string
   addedAt: string
+  instructions: PostInstruction[]
 }
 
 function sessionPath(id: string) {
@@ -119,7 +121,7 @@ export function mediaFromJson(value: unknown): LibraryMedia | null {
   if (!Number.isInteger(size) || size < 0 || Number.isNaN(Date.parse(addedAt))) return null
   const tierCents = typeof row.tierCents === "number" && Number.isFinite(row.tierCents) ? Math.round(row.tierCents) : null
   const duration = typeof row.duration === "number" && Number.isFinite(row.duration) ? row.duration : null
-  return { id, kind, name, mime, size, duration, tierTitle, tierCents, storagePath, addedAt }
+  return { id, kind, name, mime, size, duration, tierTitle, tierCents, storagePath, addedAt, instructions: parseInstructions(row.instructions) }
 }
 
 export async function loadLibrarySession(id: string) {

@@ -3,7 +3,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom"
 import { Play, Trash2, Upload, X } from "lucide-react"
-import { clearLibraryError, deleteMedia, disconnectPatreon, refreshMembership, uploadFiles, useLibrary, type LibraryItem, type MediaKind } from "@/lib/patreon"
+import { clearLibraryError, deleteMedia, disconnectPatreon, refreshMembership, saveMediaInstructions, uploadFiles, useLibrary, type LibraryItem, type MediaKind } from "@/lib/patreon"
+import { instructionsForUpload, parseInstructions, type InstructionDraft } from "@/lib/patreon-instructions"
+import { InstructionEditor, PostInstructionList, UploadInstructionFields } from "@/components/experience/PatreonTasks"
 import { holdStage } from "@/lib/stage"
 import { arrangeLibrary, tierChoices, tierOptionLabel, upgradeChoices, vanityFromPage, viewAsTier, type LibrarySort } from "@/lib/patreon-access"
 import { previewTierId, setPreviewTier, subscribePreview } from "@/lib/tier-view"
@@ -174,10 +176,12 @@ function VideoPlayer({ item, onClose }: { item: LibraryItem; onClose: () => void
   )
 }
 
-export function Patreon() {
+export function Patreon({ name = "" }: { name?: string }) {
   const library = useLibrary()
   const [tab, setTab] = useState<MediaKind>("video")
   const [busy, setBusy] = useState(false)
+  const [drafts, setDrafts] = useState<InstructionDraft[]>([])
+  const [formError, setFormError] = useState("")
   const [tierId, setTierId] = useState("")
   const [playing, setPlaying] = useState<string | null>(null)
   const [tierFilter, setTierFilter] = useState<string | null>(null)
@@ -206,11 +210,20 @@ export function Patreon() {
     setTab(next)
   }
 
+  const readyDrafts = instructionsForUpload(drafts)
+  const draftProblem = readyDrafts.ok ? "" : readyDrafts.error
+
   const onFiles = async (files: File[]) => {
     if (!library.ready || files.length === 0) return
+    if (!readyDrafts.ok) {
+      setFormError(readyDrafts.error)
+      return
+    }
+    setFormError("")
     setBusy(true)
     try {
-      await uploadFiles(tab, files, tierId)
+      const error = await uploadFiles(tab, files, tierId, readyDrafts.instructions)
+      if (!error) setDrafts([])
     } finally {
       setBusy(false)
     }
@@ -308,7 +321,8 @@ export function Patreon() {
         </div>
       </div>
       {library.admin && !preview && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 px-5 pb-3">
+        <div className="flex shrink-0 flex-col gap-2 px-5 pb-3">
+          <div className="flex flex-wrap items-center gap-2">
           {knownTiers.length > 0 ? (
             <>
               <select
@@ -327,7 +341,7 @@ export function Patreon() {
               <label
                 className={cn(
                   "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#c72d6e] px-4 text-[13px] font-semibold text-white hover:bg-[#b02562]",
-                  (!library.ready || busy || !selectedTier) && "pointer-events-none opacity-60",
+                  (!library.ready || busy || !selectedTier || draftProblem) && "pointer-events-none opacity-60",
                 )}
               >
                 <Upload className="h-3.5 w-3.5" />
@@ -337,7 +351,7 @@ export function Patreon() {
                   type="file"
                   accept={tab === "audio" ? "audio/*" : "video/*"}
                   multiple
-                  disabled={!library.ready || busy || !selectedTier}
+                  disabled={!library.ready || busy || !selectedTier || Boolean(draftProblem)}
                   className="sr-only"
                   onChange={(event) => {
                     const input = event.currentTarget
@@ -354,6 +368,22 @@ export function Patreon() {
               {library.tiers
                 ? "This campaign has no tiers yet. Add one on Patreon, then connect again."
                 : "Disconnect, then connect again to load your tiers."}
+            </p>
+          )}
+          </div>
+          {knownTiers.length > 0 && (
+            <UploadInstructionFields
+              drafts={drafts}
+              disabled={!library.ready || busy}
+              onChange={(next) => {
+                setDrafts(next)
+                setFormError("")
+              }}
+            />
+          )}
+          {(formError || draftProblem) && (
+            <p role="alert" className="rounded-[16px] bg-[#fff0f5] px-3 py-2 text-[12px] text-[#8d2b2b]">
+              {formError || draftProblem}
             </p>
           )}
         </div>
@@ -519,7 +549,19 @@ export function Patreon() {
                   ) : item.url ? (
                     <PlayButton name={item.name} onOpen={() => setPlaying(item.id)} />
                   ) : (
-                    <p className="mt-2 text-sm text-[#8a3a60]">Sample. Nothing plays until the creator uploads a real file.</p>
+                    <p className="mt-2 text-sm text-[#8a3a60]">
+                      {item.sample ? "Sample. Nothing plays until the creator uploads a real file." : "This file is not available on this computer."}
+                    </p>
+                  )}
+                  {!item.locked && parseInstructions(item.instructions).length > 0 && (
+                    <PostInstructionList postId={item.id} instructions={parseInstructions(item.instructions)} student={name} />
+                  )}
+                  {library.admin && !preview && !item.sample && (
+                    <InstructionEditor
+                      instructions={parseInstructions(item.instructions)}
+                      disabled={busy}
+                      onSave={(instructions) => saveMediaInstructions(item.id, instructions)}
+                    />
                   )}
                 </li>
               ))}

@@ -54,9 +54,12 @@ test("a tier preview locks files above that amount", () => {
     locked: false,
     url: "/api/patreon/media/clip",
   }
-  assert.equal(viewAsTier(file, listeners).locked, true)
-  assert.equal(viewAsTier(file, listeners).url, null)
-  assert.equal(viewAsTier(file, studio).locked, false)
+  const withLine: LibraryItem = { ...file, instructions: [{ id: "line-1", kind: "phrase", text: "I am here." }] }
+  assert.equal(viewAsTier(withLine, listeners).locked, true)
+  assert.equal(viewAsTier(withLine, listeners).url, null)
+  assert.deepEqual(viewAsTier(withLine, listeners).instructions, [])
+  assert.equal(viewAsTier(withLine, studio).locked, false)
+  assert.deepEqual(viewAsTier(withLine, studio).instructions, withLine.instructions)
   const lower: LibraryItem = { ...file, id: "note", name: "Note", addedAt: 1, tierTitle: "Listeners", tierCents: 300 }
   const arranged = arrangeLibrary([file, lower], "tier-up", null)
   assert.deepEqual(arranged.map((item) => item.name), ["Note", "Clip"])

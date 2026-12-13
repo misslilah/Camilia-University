@@ -9,6 +9,7 @@
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
     "jsx": "react-jsx",
@@ -33,5 +34,7 @@
   "exclude": ["node_modules", "lib/patreon-access.test.ts", "lib/patreon-notices.test.ts", "lib/profile.test.ts", "lib/obedience.test.ts", "lib/clipboard.test.ts", "lib/mail.test.ts", "lib/desktop.test.ts", "lib/db.test.ts", "lib/student-name.test.ts", "lib/resumable.test.ts", "lib/roster.test.ts", "lib/nightstand.test.ts", "lib/obedience-course.test.ts",
     "lib/notes.test.ts",
     "lib/academy-entry.test.ts",
-    "lib/academy-auth.test.ts"]
+    "lib/academy-auth.test.ts",
+    "lib/patreon-instructions.test.ts",
+    "lib/patreon-local.test.ts"]
 }

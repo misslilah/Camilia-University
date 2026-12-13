@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react"
 import { MAX_UPLOAD_BYTES, sampleLibrary, storageLimitMessage, tierById, tooLargeMessage, type LibraryItem, type LibraryStatus, type MediaKind } from "@/lib/patreon-access"
+import type { PostInstruction } from "@/lib/patreon-instructions"
 import { resumableHeaders } from "@/lib/resumable"
 
 export type { LibraryItem, LibraryStatus, MediaKind }
@@ -190,7 +191,7 @@ function sendToStorage(file: File, ticket: UploadTicket, onProgress: (sent: numb
   )
 }
 
-export function uploadFiles(kind: MediaKind, files: File[], tierId: string) {
+export function uploadFiles(kind: MediaKind, files: File[], tierId: string, instructions: PostInstruction[] = []) {
   return enqueue(async () => {
     await ensureLoaded()
     state = { ...state, error: null }
@@ -255,7 +256,7 @@ export function uploadFiles(kind: MediaKind, files: File[], tierId: string) {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ step: "finish", id: ticket.id, kind, tierId: tier.id, name, size: file.size, mime: file.type, duration }),
+          body: JSON.stringify({ step: "finish", id: ticket.id, kind, tierId: tier.id, name, size: file.size, mime: file.type, duration, instructions }),
         })
         if (!finished.ok) first ??= await errorMessage(finished, `"${name}" could not be saved.`)
       } catch (error) {
@@ -288,6 +289,28 @@ export function renameMedia(id: string, name: string) {
       return null
     } catch {
       return "That name could not be saved."
+    }
+  })
+}
+
+export function saveMediaInstructions(id: string, instructions: PostInstruction[]) {
+  return enqueue(async () => {
+    await ensureLoaded()
+    if (!state.admin) return "Only the creator can change instructions."
+    try {
+      const response = await fetch(`/api/patreon/media/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instructions }),
+      })
+      if (!response.ok) return await errorMessage(response, "Those instructions could not be saved.")
+      const fresh = await readStatus()
+      state = { ...fresh.status, ready: true, error: fresh.error, progress: null }
+      emit()
+      return null
+    } catch {
+      return "Those instructions could not be saved."
     }
   })
 }

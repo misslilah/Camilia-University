@@ -1,3 +1,5 @@
+import type { PostInstruction } from "./patreon-instructions.ts"
+
 export type MediaKind = "audio" | "video"
 
 export type EntitledTier = {
@@ -25,6 +27,7 @@ export type LibraryItem = {
   sample: boolean
   locked: boolean
   url: string | null
+  instructions?: PostInstruction[]
 }
 
 export type LibraryStatus = {
@@ -160,7 +163,7 @@ export function viewAsTier(item: LibraryItem, tier: CampaignTier): LibraryItem {
   if (item.sample) return item
   const open = entitledTo(item, [tier])
   if (open) return { ...item, locked: false }
-  return { ...item, locked: true, url: null }
+  return { ...item, locked: true, url: null, instructions: [] }
 }
 
 export function tierChoices(items: LibraryItem[]) {

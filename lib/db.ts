@@ -33,9 +33,11 @@ const SCHEMA = [
   tier_cents integer,
   bytes bytea,
   storage_path text,
+  instructions jsonb NOT NULL DEFAULT '[]'::jsonb,
   added_at timestamptz NOT NULL DEFAULT now()
 )`,
   `ALTER TABLE patreon_media ADD COLUMN IF NOT EXISTS storage_path text`,
+  `ALTER TABLE patreon_media ADD COLUMN IF NOT EXISTS instructions jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE patreon_media ALTER COLUMN bytes DROP NOT NULL`,
   `ALTER TABLE patreon_media ALTER COLUMN size TYPE bigint`,
 ]

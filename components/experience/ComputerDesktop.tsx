@@ -668,7 +668,7 @@ function AppWindow({
           ) : win.app === "notes" ? (
             <Notes name={name} />
           ) : (
-            <Patreon />
+            <Patreon name={name} />
           )}
         </div>
       ) : (

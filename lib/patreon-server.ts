@@ -17,6 +17,8 @@ import {
   type LibrarySession,
 } from "@/lib/library-store"
 import { deleteObject, listAuthUsers, mediaPath, objectSize, signedDownloadUrl, signedUpload, supabaseConfig, verifyAccess } from "@/lib/supabase"
+import { loadLocalPosts, mergeLibraryPosts, updateLocalInstructions } from "@/lib/patreon-local"
+import { parseInstructions, visibleInstructions, type PostInstruction } from "@/lib/patreon-instructions"
 import {
   campaignPage,
   entitledTo,
@@ -105,6 +107,7 @@ type MediaRow = {
   tier_title: string
   tier_cents: number | null
   added_at: Date
+  instructions?: unknown
 }
 
 const refreshing = new Map<string, Promise<StoredSession | null>>()
@@ -531,6 +534,7 @@ function mediaRow(item: LibraryMedia): MediaRow & { storage_path: string } {
     tier_cents: item.tierCents,
     added_at: new Date(item.addedAt),
     storage_path: item.storagePath,
+    instructions: item.instructions,
   }
 }
 
@@ -749,6 +753,7 @@ function visibleItems(session: StoredSession, rows: MediaRow[]): LibraryItem[] {
       sample: false,
       locked: !allowed,
       url: allowed ? `/api/patreon/media/${row.id}` : null,
+      instructions: visibleInstructions(allowed, row.instructions),
     }
   })
 }
@@ -759,7 +764,7 @@ async function listMedia() {
     return items ? items.map(mediaRow) : null
   }
   const result = await dbQuery<MediaRow>(
-    `SELECT id, kind, name, mime, size, duration, tier_title, tier_cents, added_at
+    `SELECT id, kind, name, mime, size, duration, tier_title, tier_cents, added_at, instructions
      FROM patreon_media ORDER BY added_at DESC, id ASC`,
   )
   return result?.rows ?? null
@@ -781,7 +786,10 @@ function guestStatus(expired: boolean, page: string | null): LibraryStatus {
 }
 
 export async function libraryStatus(request: NextRequest) {
-  if (!patreonConfig()) return apiJson(sampleLibrary())
+  if (!patreonConfig()) {
+    const local = await loadLocalPosts().catch(() => [])
+    return apiJson(mergeLibraryPosts(sampleLibrary(), local))
+  }
   const loaded = await currentSession(request, true)
   if (loaded.kind === "unconfigured") return apiJson(sampleLibrary())
   if (loaded.kind === "database") {
@@ -1025,6 +1033,7 @@ type UploadRequest = {
   size?: number
   mime?: string
   duration?: number | null
+  instructions?: unknown
 }
 
 function readUpload(value: unknown): UploadRequest | null {
@@ -1041,6 +1050,7 @@ function readUpload(value: unknown): UploadRequest | null {
     size: typeof row.size === "number" ? row.size : undefined,
     mime: typeof row.mime === "string" ? row.mime : undefined,
     duration: typeof row.duration === "number" ? row.duration : row.duration === null ? null : undefined,
+    instructions: "instructions" in row ? row.instructions : undefined,
   }
 }
 
@@ -1106,6 +1116,7 @@ export async function uploadMedia(request: NextRequest) {
       tierCents: meta.tier.amountCents,
       storagePath: path,
       addedAt: new Date().toISOString(),
+      instructions: parseInstructions(body.instructions),
     })
     if (!saved) {
       await deleteObject(path)
@@ -1115,9 +1126,9 @@ export async function uploadMedia(request: NextRequest) {
   }
   try {
     const inserted = await dbQuery(
-      `INSERT INTO patreon_media (id, kind, name, mime, size, duration, tier_title, tier_cents, bytes, storage_path)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [body.id, meta.kind, meta.name, meta.mime, meta.size, meta.duration, meta.tier.title, meta.tier.amountCents, null, path],
+      `INSERT INTO patreon_media (id, kind, name, mime, size, duration, tier_title, tier_cents, bytes, storage_path, instructions)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)`,
+      [body.id, meta.kind, meta.name, meta.mime, meta.size, meta.duration, meta.tier.title, meta.tier.amountCents, null, path, JSON.stringify(parseInstructions(body.instructions))],
     )
     if (!inserted) {
       await deleteObject(path)
@@ -1134,6 +1145,24 @@ export async function uploadMedia(request: NextRequest) {
   return apiJson({ id: body.id })
 }
 
+async function storeInstructions(id: string, instructions: PostInstruction[]) {
+  if (supabaseConfig()) {
+    const existing = await loadLibraryMedia(id)
+    if (existing === undefined) return "unavailable" as const
+    if (!existing) return "missing" as const
+    const saved = await putLibraryMedia({ ...existing, instructions })
+    return saved ? ("ok" as const) : ("unavailable" as const)
+  }
+  if (!databaseUrl()) {
+    const saved = await updateLocalInstructions(id, instructions)
+    return saved ? ("ok" as const) : ("missing" as const)
+  }
+  const result = await dbQuery("UPDATE patreon_media SET instructions = $2::jsonb WHERE id = $1", [id, JSON.stringify(instructions)])
+  if (!result) return "unavailable" as const
+  if (result.rowCount === 0) return "missing" as const
+  return "ok" as const
+}
+
 function titleName(value: unknown) {
   if (typeof value !== "string") return ""
   const base = value.trim().split(/[/\\]/).pop()?.trim() ?? ""
@@ -1147,7 +1176,19 @@ export async function renameMedia(request: NextRequest, id: string) {
   const loaded = await currentSession(request, false)
   if (loaded.kind === "database") return apiJson({ error: "The library could not be opened." }, 503)
   if (loaded.kind !== "session" || !loaded.session.isAdmin) return apiJson({ error: "Only the creator can rename a file." }, 403)
-  const body = (await request.json().catch(() => null)) as { name?: unknown } | null
+  const body = (await request.json().catch(() => null)) as { name?: unknown; instructions?: unknown } | null
+  if (body && typeof body === "object" && "instructions" in body) {
+    if (!Array.isArray(body.instructions)) return apiJson({ error: "Those instructions could not be saved." }, 400)
+    try {
+      const saved = await storeInstructions(id, parseInstructions(body.instructions))
+      if (saved === "unavailable") return apiJson({ error: "The library could not be opened." }, 503)
+      if (saved === "missing") return apiJson({ error: "That file was not found." }, 404)
+    } catch (error) {
+      logDatabaseError(error)
+      return apiJson({ error: "Those instructions could not be saved." }, 500)
+    }
+    return apiJson({ ok: true })
+  }
   const name = titleName(body?.name)
   if (!name) return apiJson({ error: "Enter a name." }, 400)
   try {
