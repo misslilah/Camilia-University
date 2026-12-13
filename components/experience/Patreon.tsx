@@ -6,6 +6,7 @@ import { Play, Trash2, Upload, X } from "lucide-react"
 import { clearLibraryError, deleteMedia, disconnectPatreon, refreshMembership, saveMediaInstructions, uploadFiles, useLibrary, type LibraryItem, type MediaKind } from "@/lib/patreon"
 import { instructionsForUpload, parseInstructions, type InstructionDraft } from "@/lib/patreon-instructions"
 import { InstructionEditor, PostInstructionList, UploadInstructionFields } from "@/components/experience/PatreonTasks"
+import { StudentVideo } from "@/components/experience/StudentVideo"
 import { holdStage } from "@/lib/stage"
 import { arrangeLibrary, tierChoices, tierOptionLabel, upgradeChoices, vanityFromPage, viewAsTier, type LibrarySort } from "@/lib/patreon-access"
 import { previewTierId, setPreviewTier, subscribePreview } from "@/lib/tier-view"
@@ -138,22 +139,12 @@ function VideoPlayer({ item, onClose }: { item: LibraryItem; onClose: () => void
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-3 sm:p-6"
       onClick={onClose}
     >
-      <div className={cn("w-[min(1100px,96vw)]", settled ? "" : "video-zoom")} onAnimationEnd={() => setSettled(true)} onClick={(event) => event.stopPropagation()}>
+      <div className={cn("w-fit max-w-[96vw]", settled ? "" : "video-zoom")} onAnimationEnd={() => setSettled(true)} onClick={(event) => event.stopPropagation()}>
         <div className="overflow-hidden rounded-xl bg-black shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
           {settled && src ? (
-            <video
-              key={src}
-              controls
-              autoPlay
-              playsInline
-              preload="auto"
-              src={src}
-              aria-label={item.name}
-              onError={() => setFailed(true)}
-              className="max-h-[82vh] w-full bg-black"
-            />
+            <StudentVideo key={src} src={src} videoId={item.id} label={item.name} onError={() => setFailed(true)} />
           ) : (
-            <div className="flex aspect-video w-full items-center justify-center bg-black text-sm text-white/70">
+            <div className="flex aspect-video w-[min(960px,96vw)] items-center justify-center bg-black text-sm text-white/70">
               {failed ? "This video could not be opened." : "Opening…"}
             </div>
           )}

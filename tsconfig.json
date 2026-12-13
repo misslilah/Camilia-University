@@ -36,5 +36,6 @@
     "lib/academy-entry.test.ts",
     "lib/academy-auth.test.ts",
     "lib/patreon-instructions.test.ts",
-    "lib/patreon-local.test.ts"]
+    "lib/patreon-local.test.ts",
+    "lib/video-quality.test.ts"]
 }
